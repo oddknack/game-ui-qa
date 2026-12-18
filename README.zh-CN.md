@@ -1,0 +1,71 @@
+# Game UI QA · 游戏界面视觉验收工具
+
+[English](README.md) · [下载离线工具](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html) · [Agent 操作手册](AGENTS.md) · [命令与配置](docs/reference.md)
+
+输入设计稿和实际运行截图，自动找出差异最大的区域，输出热图、坐标和修复单。适用于游戏 HUD、网页、原生应用截图和其他静态渲染结果。
+
+例如，按钮自身可能是正圆，但控制台底图被拉伸，按钮外圈就会变成椭圆。下面的示例将两层分开检测。外圈约为 232 × 324 像素，内键为 164 × 164 像素。
+
+![离线工具分别检测变形外圈和圆形内键](docs/preview.png)
+
+## 无需安装，直接看图
+
+1. 下载 [game-ui-qa.html](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html)，用现代桌面浏览器打开。单文件离线运行，图片在本机处理。
+2. 点击 **Compare two images**，选择设计稿与实装图。核对文件顺序，必要时交换。
+3. 使用 **Pixel difference** 查看热图，或用 **Overlay** 调节叠图透明度。区域越亮，像素差异越大。
+4. **Report** 导出 JSON，**Handoff** 导出可交给开发人员或 AI 的 Markdown 标注。
+5. 如果要持续检查某个圆环，沿同一条完整边缘画外接矩形，命名后保存规则。检查宽高比时，用 **Remap** 单独框选实装图里的对应部件。
+
+只有一张图时也可以检查圆形失真。要判断与目标之间的差异，需要提供目标图。离线页面不执行命令，也不会调用模型。
+
+## 命令行与自动复测
+
+使用 Node.js 22.13 或更高版本和 pnpm 11.5.1。命令行支持静态 PNG、JPEG、WebP。仅网页截图和浏览器测试需要 Chromium。
+
+```sh
+git clone https://github.com/oddknack/game-ui-qa.git
+cd game-ui-qa
+pnpm install --frozen-lockfile
+pnpm build
+pnpm demo
+```
+
+演示会在 `runs/` 下创建独立样例。第一次检测外圈变形，样例脚本调整布局，再次渲染通过。演示不需要 AI 账号。
+
+```sh
+pnpm qa scan reference.png render.png report-001
+pnpm qa check rules.json render.png
+```
+
+| 命令      | 用途                                                   |
+| --------- | ------------------------------------------------------ |
+| `scan`    | 比较整图和局部，向全新目录写入热图、JSON 和 Markdown   |
+| `check`   | 复用指定区域的圆形、像素或宽高比规则                   |
+| `capture` | 在独立的 Chromium 浏览器上下文中按指定尺寸截取本机预览 |
+| `loop`    | 重新渲染、独立评分、可选的 AI 修复和最终功能验证       |
+
+退出码 **0** 表示通过，**1** 表示不匹配或需要复查，**2** 表示输入或执行错误。给 `scan` 加上 `--strict` 可要求尺寸相同、可见像素差异为零。默认门槛为整图平均差 2%、最差局部 12%、画幅偏差 0.5%，可按项目调整。
+
+## 让 AI 自动修复
+
+```sh
+pnpm exec playwright install chromium
+pnpm qa capture http://127.0.0.1:5173/ 390 844 actual.png '[data-qa-ready]'
+pnpm qa loop examples/job.json
+```
+
+先将参考图放到 `examples/reference.png`，自行启动本机预览，并调整 [示例配置](examples/job.json) 里的地址、尺寸和就绪选择器。只有目标页面准备好后，就绪元素才应可见。其他引擎只需提供能生成新 PNG 的渲染命令。
+
+示例默认只生成修复单。允许 AI 写入时，在可信配置中指定 `fix` 命令及 `scope` 修改范围。每轮会生成新截图、检测结果和修复单。重复失败截图、连续两轮未改善或达到轮数上限时会停止，保留证据。详见 [Agent 操作手册](AGENTS.md) 与 [参数说明](docs/reference.md)。
+
+**任务文件可以执行本机程序。** 运行前检查每条命令，建议使用隔离工作区。模型适配器可能向服务商发送图片并产生费用。单张位图无法唯一确定原始图层、字体和交互意图。验收前固定语言、动画时间、测试数据和视口，并另行测试按钮行为。
+
+## 参与开发
+
+```sh
+pnpm exec playwright install chromium
+pnpm verify
+pnpm demo
+```
+
+浏览器与命令行共享 TypeScript 核心，构建后的离线页面位于 `dist/game-ui-qa.html`。参阅[贡献指南](CONTRIBUTING.md)、[安全说明](SECURITY.md)与 [MIT 许可证](LICENSE)。

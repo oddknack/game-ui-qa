@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src blob: data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'"
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Game UI QA</title>
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="logo">◉</span>
+      <h1>Game UI QA</h1>
+      <small>Offline · Images stay on this device</small>
+      <div class="grow"></div>
+      <button id="demo">Distorted sample</button><button id="source">Round sample</button
+      ><button id="open">Open rules</button><button id="save">Save rules</button>
+    </header>
+    <main>
+      <section>
+        <div class="panel">
+          <div class="bar">
+            <button id="pair" class="primary">Compare two images</button
+            ><button id="actual">Load render</button><button id="reference">Load reference</button
+            ><button id="removeRef">Reset reference & rules</button
+            ><span id="dims" class="muted"></span>
+          </div>
+          <div class="stage"><canvas id="view" aria-label="Image inspection area"></canvas></div>
+          <div class="tools">
+            <button data-mode="actual">Render</button><button data-mode="ref">Reference</button
+            ><button data-mode="mix">Overlay</button
+            ><input
+              id="mix"
+              type="range"
+              min="0"
+              max="100"
+              value="50"
+              aria-label="Overlay opacity"
+            /><button data-mode="diff">Pixel difference</button>
+            <div class="grow"></div>
+            <button id="png">Save view</button>
+          </div>
+          <div id="tip"></div>
+        </div>
+        <p id="message" role="alert"></p>
+        <details>
+          <summary>How to measure a component</summary>
+          <p>
+            Drop two images to compare them. Check the file order before interpreting the heatmap.
+            Brighter pixels have a larger difference. The default limits are 2% mean error, 12%
+            worst tile and 0.5% aspect error.
+          </p>
+          <p>
+            For a single image, drag a box tightly around one complete circular edge. The dashed
+            line shows a circle using the shorter axis. Perspective, multiple edges and partial
+            occlusion can mislead the fit.
+          </p>
+          <p>
+            For a pair, draw a region on the reference. Use Remap to mark the matching area in the
+            render. Pixel checks resample the region, so use an aspect check as well. Export a plan
+            before replacing a reference or swapping images.
+          </p>
+        </details>
+      </section>
+      <aside>
+        <div class="panel">
+          <div class="row">
+            <h2>Results</h2>
+            <span class="grow"></span><span id="count"></span>
+          </div>
+          <label
+            ><input id="strict" type="checkbox" /> Strict · equal size and visible pixels</label
+          >
+          <div id="automatic" aria-live="polite"></div>
+          <div id="results"></div>
+          <p id="whole" class="muted"></p>
+          <div class="row">
+            <button id="report">Report</button><button id="handoff">Handoff</button
+            ><button id="clear">Clear rules</button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="row">
+            <h2>Region checks</h2>
+            <span class="grow"></span><button id="new">New</button>
+          </div>
+          <div class="form">
+            <input id="name" placeholder="Component name" aria-label="Name" />
+            <div class="row">
+              <select aria-label="Check type" id="kind" class="grow">
+                <option value="circle">Circle</option>
+                <option value="pixels">Pixel difference</option>
+                <option value="scale">Aspect ratio</option></select
+              ><label
+                >Limit
+                <input id="limit" type="number" value="5" min="0" max="100" step=".5" /> %</label
+              >
+            </div>
+            <div id="coords"></div>
+            <div class="row">
+              <button id="apply" class="primary">Apply</button><button id="map">Remap</button
+              ><button id="delete">Delete</button>
+            </div>
+            <small id="note"></small>
+          </div>
+        </div>
+      </aside>
+    </main>
+    <input hidden type="file" multiple id="pairInput" accept="image/*" /><input
+      hidden
+      type="file"
+      id="picker"
+      accept="image/*"
+    /><input hidden type="file" id="json" accept=".json" />
+    <script>
+      /*SCRIPT*/
+    </script>
+  </body>
+</html>

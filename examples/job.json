@@ -1,0 +1,18 @@
+{
+  "cwd": "..",
+  "target": "reference.png",
+  "out": "../runs",
+  "capture": [
+    "node",
+    "dist/cli/index.js",
+    "capture",
+    "http://127.0.0.1:5173/",
+    "390",
+    "844",
+    "{actual}",
+    "[data-qa-ready]"
+  ],
+  "options": { "exactSize": true, "limits": { "mean": 2, "peak": 12, "aspect": 0.5 } },
+  "maxFixes": 4,
+  "timeoutMs": 300000
+}

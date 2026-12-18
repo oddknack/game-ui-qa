@@ -1,0 +1,73 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import os from 'node:os'
+import { loop } from '../dist/cli/loop.js'
+import { saveImage } from '../dist/cli/images.js'
+import { fixture, samplePlan } from '../dist/core/fixture.js'
+
+async function setup(t) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'game-ui-qa-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  await saveImage(path.join(dir, 'target.png'), fixture(false))
+  await saveImage(path.join(dir, 'render.png'), fixture())
+  const file = path.join(dir, 'job.json')
+  const job = {
+    target: 'target.png',
+    scope: 'Edit the layout fixture only',
+    capture: [
+      process.execPath,
+      '-e',
+      "require('node:fs').copyFileSync('render.png',process.argv[1])",
+      '{actual}',
+    ],
+  }
+  const run = async (overrides) => {
+    await fs.writeFile(file, JSON.stringify({ ...job, ...overrides }))
+    return loop(file)
+  }
+  return { dir, run }
+}
+const noop = [process.execPath, '-e', 'process.exit(0)']
+test('default is report only, with localized feedback', async (t) => {
+  const { run } = await setup(t)
+  const result = await run()
+  assert.equal(result.status, 'awaiting-agent')
+  assert.match(await fs.readFile(path.join(result.dir, 'round-0/task.md'), 'utf8'), /Reference \[/)
+})
+test('bounded repair stops on identical output or exhausted budget', async (t) => {
+  const { run } = await setup(t)
+  assert.equal((await run({ fix: noop })).status, 'unchanged')
+  assert.equal((await run({ fix: noop, maxFixes: 0 })).status, 'limit')
+})
+test('missing render, invalid job and tampered goal stop the loop', async (t) => {
+  const { run } = await setup(t)
+  await assert.rejects(run({ capture: [...noop, '{actual}'] }), /fresh screenshot/)
+  await assert.rejects(run({ maxFixes: -1 }), /maxFixes/)
+  await assert.rejects(
+    run({ fix: [process.execPath, '-e', "require('node:fs').writeFileSync('target.png','bad')"] }),
+    /Protected/,
+  )
+})
+test('a failed functional check overrides a visual pass', async (t) => {
+  const { run } = await setup(t)
+  await assert.rejects(
+    run({ target: 'render.png', verify: [process.execPath, '-e', 'process.exit(1)'] }),
+    /verify failed/,
+  )
+})
+test('CLI distinguishes pass, visual failure and operational error', async (t) => {
+  const { dir } = await setup(t)
+  const cli = (...args) =>
+    spawnSync(process.execPath, [path.resolve('dist/cli/index.js'), ...args], {
+      cwd: dir,
+      encoding: 'utf8',
+    })
+  assert.equal(cli('scan', 'target.png', 'target.png', 'ok', '--strict').status, 0)
+  assert.equal(cli('scan', 'target.png', 'render.png', 'changed').status, 1)
+  assert.equal(cli('scan', 'target.png', 'render.png', 'changed').status, 2)
+  await fs.writeFile(path.join(dir, 'rules.json'), JSON.stringify(samplePlan()))
+  assert.equal(cli('check', 'rules.json', 'render.png').status, 1)
+})

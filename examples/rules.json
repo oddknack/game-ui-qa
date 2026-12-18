@@ -1,0 +1,7 @@
+{
+  "size": [720, 420],
+  "checks": [
+    { "name": "Outer ring", "kind": "circle", "box": [360, 48, 232, 324], "limit": 5 },
+    { "name": "Inner button", "kind": "circle", "box": [394, 128, 164, 164], "limit": 5 }
+  ]
+}

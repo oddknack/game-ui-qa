@@ -1,0 +1,11 @@
+node_modules/
+dist/
+runs/
+artifacts/
+*.log
+.env*
+.DS_Store
+coverage/
+.vscode/
+
+examples/reference.png

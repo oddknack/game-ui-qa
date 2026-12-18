@@ -1,0 +1,74 @@
+# Game UI QA
+
+[简体中文](README.zh-CN.md) · [Download the offline viewer](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html) · [Agent guide](AGENTS.md) · [CLI and job reference](docs/reference.md)
+
+[![CI and release](https://github.com/oddknack/game-ui-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/oddknack/game-ui-qa/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/oddknack/game-ui-qa)](https://github.com/oddknack/game-ui-qa/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Compare a reference image with a real render, locate the largest differences, and give a coding agent a measurable repair task. Works with game HUDs, websites, native screenshots, and other static renders.
+
+A circular button can sit inside a distorted background. Checking only the button's CSS width and height misses that bug. The included calibration scene measures both edges independently.
+
+![The offline viewer measures a 232 by 324 outer ring and a circular 164 by 164 button.](docs/preview.png)
+
+## Try it without installing anything
+
+1. Download [game-ui-qa.html](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html) and open it in a modern desktop browser. The standalone file processes images locally.
+2. Choose **Compare two images**. Check which file is the reference. Swap them if needed.
+3. Inspect the heatmap and overlay. Export **Report** for automation or **Handoff** for a reviewer.
+4. Optionally, draw a box around a full circular edge, name it, and save the rules. For an aspect check, use **Remap** to mark the corresponding component in the render.
+
+With only one screenshot, circle checks can still find distortion. A second image is needed to measure visual differences against a target. The viewer never executes commands or calls a model.
+
+## Use the CLI
+
+Use Node.js 22.13+ and pnpm 11.5.1. The CLI decodes still PNG, JPEG and WebP files with Sharp. Only web capture and browser tests require Chromium.
+
+```sh
+git clone https://github.com/oddknack/game-ui-qa.git
+cd game-ui-qa
+pnpm install --frozen-lockfile
+pnpm build
+pnpm demo
+```
+
+The demo creates a temporary project under `runs/`. A deterministic fixture adapter corrects a stretched ring and the next capture passes. No AI account is needed. Try a real comparison with a new output directory.
+
+```sh
+pnpm qa scan reference.png render.png report-001
+pnpm qa check rules.json render.png
+```
+
+| Command   | Result                                                                            |
+| --------- | --------------------------------------------------------------------------------- |
+| `scan`    | Whole-frame error, worst tiles, heatmap, JSON and Markdown                        |
+| `check`   | Saved circle, region pixel or aspect checks                                       |
+| `capture` | Isolated Chromium screenshot of a local preview at a fixed viewport               |
+| `loop`    | Fresh render, independent scoring, optional repair command and final verification |
+
+Exit codes are **0** for success, **1** for a mismatch or unresolved review, and **2** for an operational error. Add `--strict` to `scan` to require equal dimensions and zero visible pixel differences. See [measurement details](docs/reference.md) for defaults and limitations.
+
+## Connect an agent
+
+```sh
+pnpm exec playwright install chromium
+pnpm qa capture http://127.0.0.1:5173/ 390 844 actual.png '[data-qa-ready]'
+pnpm qa loop examples/job.json
+```
+
+For this example, put the target at `examples/reference.png`. Start your own preview and make the selector visible only when the requested screen is ready. Adapt the viewport and selector to your app. For other engines use any trusted render command that writes a fresh PNG.
+
+The example writes a repair brief and stops on failure. To enable automatic editing, configure a trusted `fix` command and an explicit scope. The process receives the brief on stdin. Each attempt produces a new render, comparison and evidence directory. Repeated output, stalled progress and the attempt limit stop the loop. **Job files execute local programs.** Review them and use an isolated checkout. A model adapter may transmit images and incur charges.
+
+Read the [agent guide](AGENTS.md) for a complete adapter example, failure handling and acceptance criteria. The tool cannot infer missing layers, fonts, intent, or correct interactive behavior from a bitmap. Freeze animation, locale, fixtures and viewport before comparing. Verify controls separately.
+
+## Develop
+
+```sh
+pnpm exec playwright install chromium
+pnpm verify
+pnpm demo
+```
+
+The TypeScript core is shared by the viewer and CLI. A single-file HTML build is written to `dist/game-ui-qa.html`. See [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) and [MIT license](LICENSE).
