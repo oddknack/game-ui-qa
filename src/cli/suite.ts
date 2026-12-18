@@ -19,6 +19,7 @@ import {
   validateViewport,
 } from './capture.js'
 import { decode, saveImage } from './images.js'
+import { formatSuiteGalleryHtml } from './gallery.js'
 import { inspect } from './report.js'
 
 const SAFE_ID = /^[A-Za-z0-9._-]{1,80}$/
@@ -212,6 +213,7 @@ export async function runSuite(
             item.mean = report.mean
             item.peak = report.peak
             item.hotCount = report.hotCount
+            item.triptychFile = path.join(itemDir, 'triptych.png')
             if (report.alignmentHint) item.alignmentHint = report.alignmentHint
             if (report.checks?.length) {
               item.checksTotal = report.checks.length
@@ -257,15 +259,18 @@ export async function runSuite(
 
   const passed = items.filter((i) => i.status === 'pass').length
   const failed = items.length - passed
+  const galleryFile = path.join(outDir, 'gallery.html')
   const summary: SuiteSummary = {
     status: failed === 0 ? 'pass' : 'fail',
     total: items.length,
     passed,
     failed,
     durationMs: Date.now() - started,
+    galleryFile,
     items,
   }
   await fs.writeFile(path.join(outDir, 'summary.json'), JSON.stringify(summary, null, 2) + '\n')
   await fs.writeFile(path.join(outDir, 'summary.md'), formatSuiteMarkdown(summary))
+  await fs.writeFile(galleryFile, formatSuiteGalleryHtml(summary, outDir))
   return summary
 }

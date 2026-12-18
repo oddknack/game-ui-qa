@@ -13,6 +13,7 @@ import {
 import { buildTriptych, renderCirclesOverlay } from '../src/core/overlay.js'
 import { fixture, samplePlan } from '../src/core/fixture.js'
 import { feedback } from '../src/cli/report.js'
+import { formatSuiteGalleryHtml } from '../src/cli/gallery.js'
 import { formatSuiteMarkdown } from '../src/cli/suite.js'
 
 const runCli = promisify(execFile)
@@ -412,4 +413,88 @@ test('analyzeComponents catches wrong small icons and mismatched border shapes m
   assert.equal(ok.status, 'pass')
   assert.equal(ok.mean, 0)
   assert.equal(ok.edgeIou, 100)
+})
+test('analyzeComponents handles out-of-bounds and partially clipped DOM boxes without crashing', () => {
+  const W = 200,
+    H = 200
+  const img = { width: W, height: H, data: new Uint8ClampedArray(W * H * 4).fill(180) }
+  const dom: DomSnapshot = {
+    url: 'http://127.0.0.1:4180/',
+    viewport: [200, 200],
+    dpr: 1,
+    elements: {
+      '#below': {
+        selector: '#below',
+        box: [20, 420, 120, 60],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+      '#left': {
+        selector: '#left',
+        box: [-160, 40, 100, 50],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+      '#partial': {
+        selector: '#partial',
+        box: [160, 160, 80, 80],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+    },
+    audit: { status: 'pass', minTarget: 44, horizontalOverflow: false, issues: [] },
+  }
+  const findings = analyzeComponents(img, img, dom, ['#below', '#left', '#partial'], 10, 1)
+  assert.equal(findings.length, 3)
+  assert.equal(findings[0].status, 'fail')
+  assert.equal(findings[0].note, 'out-of-bounds')
+  assert.equal(findings[0].mean, 100)
+  assert.equal(findings[1].status, 'fail')
+  assert.equal(findings[1].note, 'out-of-bounds')
+  assert.equal(findings[2].status, 'pass')
+  assert.equal(findings[2].mean, 0)
+  assert.deepEqual(findings[2].box, [160, 160, 40, 40])
+})
+test('formatSuiteGalleryHtml emits escaped offline HTML gallery with filters and relative image links', () => {
+  const html = formatSuiteGalleryHtml(
+    {
+      status: 'fail',
+      total: 2,
+      passed: 1,
+      failed: 1,
+      durationMs: 420,
+      items: [
+        {
+          id: 'home',
+          viewport: [390, 845],
+          status: 'pass',
+          auditStatus: 'pass',
+          mean: 1.82,
+          peak: 15.2,
+          componentsPassed: 7,
+          componentsTotal: 7,
+          renderFile: '/tmp/out/home/render.png',
+          triptychFile: '/tmp/out/home/triptych.png',
+        },
+        {
+          id: 'bad<tag>',
+          viewport: [390, 845],
+          status: 'fail',
+          auditStatus: 'fail',
+          auditIssues: 1,
+          error: 'boom <script>',
+          renderFile: '/tmp/out/bad/render.png',
+        },
+      ],
+    },
+    '/tmp/out',
+  )
+  assert.match(html, /home\/triptych\.png/)
+  assert.match(html, /bad\/render\.png/)
+  assert.match(html, /bad&lt;tag&gt;/)
+  assert.ok(!html.includes('boom <script>'))
+  assert.match(html, /data-filter="fail"/)
 })

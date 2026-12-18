@@ -305,6 +305,31 @@ export async function captureWithBrowser(
             detail: `scrollWidth ${document.documentElement.scrollWidth}px exceeds viewport ${vp[0]}px`,
           })
         }
+        const inScrollAxis = (el: Element, axis: 'x' | 'y', rect: DOMRect) => {
+          let cur: Element | null = el.parentElement
+          while (cur && cur !== document.documentElement) {
+            const cs = getComputedStyle(cur)
+            if (axis === 'y') {
+              const sc =
+                (cs.overflowY === 'auto' || cs.overflowY === 'scroll') &&
+                cur.scrollHeight > cur.clientHeight + 2
+              if (sc) {
+                const cr = cur.getBoundingClientRect()
+                if (rect.left >= cr.left - 2 && rect.right <= cr.right + 2) return true
+              }
+            } else {
+              const sc =
+                (cs.overflowX === 'auto' || cs.overflowX === 'scroll') &&
+                cur.scrollWidth > cur.clientWidth + 2
+              if (sc) {
+                const cr = cur.getBoundingClientRect()
+                if (rect.top >= cr.top - 2 && rect.bottom <= cr.bottom + 2) return true
+              }
+            }
+            cur = cur.parentElement
+          }
+          return false
+        }
         for (const btn of Array.from(
           document.querySelectorAll('button, a[href], [role="button"]'),
         )) {
@@ -321,7 +346,9 @@ export async function captureWithBrowser(
               box,
             })
           }
-          if (r.right > vp[0] + 2 || r.bottom > vp[1] + 2 || r.left < -2 || r.top < -2) {
+          const outX = (r.right > vp[0] + 2 || r.left < -2) && !inScrollAxis(btn, 'x', r)
+          const outY = (r.bottom > vp[1] + 2 || r.top < -2) && !inScrollAxis(btn, 'y', r)
+          if (outX || outY) {
             issues.push({
               kind: 'clipped',
               selector: label,

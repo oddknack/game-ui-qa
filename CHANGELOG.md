@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.4.0) · 2026-12-18
+
+- Fix `analyzeComponents` crashing with `Invalid typed array length` when a DOM component lies outside the captured viewport; clamp intersection bounds safely and report structured `out-of-bounds` component failures in `report.json` and `feedback.md`.
+- Fix `capture --audit` false-positive `clipped` issues for interactive elements scrolled below the fold inside `overflow-y: auto|scroll` (and `overflow-x: auto|scroll`) containers while keeping true off-viewport clipping checks active.
+- Auto-generate a self-contained offline visual comparison gallery (`gallery.html`) on every `suite` run with status filters (`All` / `Failed` / `Passed`), component/audit metric chips, and clickable triptych/render previews.
+
 ## [0.3.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.3.0) · 2026-12-18
 
 - Add `suite <manifest.json> <out-dir> [--only id1,id2] [--overwrite]` to run multi-screen capture, DOM audit, masked comparison, alignment hints, and geometry checks in one shared Chromium browser with unified `summary.json` and `summary.md` scorecards.
