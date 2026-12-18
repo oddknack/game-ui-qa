@@ -4,9 +4,9 @@ The examples assume a built checkout. Prefix commands with `pnpm qa` or `node di
 
 ## Single runs
 
-- `scan TARGET ACTUAL NEW_DIR [--strict | OPTIONS.json]` creates a new directory containing report.json, feedback.md and heatmap.png. Its parent must exist. The output directory must not already exist.
-- `check PLAN.json ACTUAL [TARGET]` prints a JSON array. A pixel rule needs a target. Without one the render must match the plan size.
-- `capture LOCAL_URL WIDTH HEIGHT NEW.png [READY_SELECTOR]` uses a fresh Chromium context at DPR 1 with reduced motion, blocked service workers and disabled screenshot animations. It waits for load, an optional visible locator and fonts. URLs must be HTTP or HTTPS on localhost, 127.0.0.1 or [::1]. Only capture trusted previews. They can load external resources. For custom interactions or different rendering assumptions supply a capture adapter. Set CHROMIUM_PATH to use a compatible local executable.
+- `scan TARGET ACTUAL DIR [--strict | OPTIONS.json] [--roi x,y,w,h] [--ignore x,y,w,h ...] [--shift 0..2] [--dom DOM.json] [--overwrite]` writes `report.json`, `feedback.md`, `heatmap.png`, `triptych.png`, and `circles-overlay.png` (when circle or concentric rules are configured). Without `--overwrite`, the output directory must not already exist.
+- `check PLAN.json ACTUAL [TARGET] [--dom DOM.json] [--overlay OUT.png]` prints a JSON array. A pixel rule needs a target. Passing `--dom` resolves rules with `selector` / `pseudo` (`::before` or `::after`) directly from captured DOM rects. Passing `--overlay` writes an annotated PNG showing search boxes and fitted ellipses.
+- `capture LOCAL_URL WIDTH HEIGHT OUT.png [READY_SELECTOR] [--storage JSON_OR_FILE] [--click SEL ...] [--wait-ms MS] [--dpr 1..3] [--dom-out FILE.json] [--selectors S1,S2] [--min-target PX] [--audit] [--overwrite]` (or batch mode `capture LOCAL_URL --viewports 390x852,375x667 --out-dir DIR [--ready SEL] ...`) uses a fresh Chromium context with reduced motion, blocked service workers and disabled screenshot animations. It automatically falls back to a local Chrome/Chromium/Edge installation or cached Playwright browser when `CHROMIUM_PATH` is unset. `--dom-out` / `--audit` exports bounding boxes (including `::before`/`::after`) and checks touch targets (`>= 44px`), text overflow and viewport clipping.
 - `loop JOB.json` executes a trusted job. See [the agent guide](../AGENTS.md).
 
 ## Scan options
@@ -15,11 +15,14 @@ The examples assume a built checkout. Prefix commands with `pnpm qa` or `node di
 {
   "tile": 32,
   "exactSize": true,
+  "roi": [0, 1080, 640, 271],
+  "ignore": [[180, 1095, 380, 60]],
+  "shift": 1,
   "limits": { "mean": 2, "peak": 12, "aspect": 0.5 }
 }
 ```
 
-All limits are percentages. Equality with a limit passes. The default tile side is the larger of 12 px and the shorter reference edge divided by 12, rounded up. At most 200,000 tiles are allowed. Edge tiles use their actual area. The default exactSize is false. Strict mode sets exactSize and all limits to zero error. To add component checks, put an entire plan object in the optional `rules` field.
+All limits are percentages. Equality with a limit passes. `roi` restricts scoring to a reference sub-rectangle, while `ignore` excludes up to 64 dynamic boxes (such as live timers, text or canvas playfields) from `mean`, `peak`, `changed` and tile denominators; masked regions are hatched on `heatmap.png`. `shift` (`0..2` px, default `0`) searches a local neighborhood for the minimum pixel difference to tolerate 1–2 px anti-aliasing or compression ringing without hiding real layout shifts. The default tile side is the larger of 12 px and the shorter active edge divided by 12, rounded up. At most 200,000 tiles are allowed. Edge tiles use their actual area. The default exactSize is false. Strict mode sets exactSize and all limits to zero error. To add component checks, put an entire plan object in the optional `rules` field.
 
 The render is sampled at reference pixel centers by nearest neighbor, with independent x and y scales. Each RGB channel is composited on black and white, taking the larger absolute difference for that channel. Fully transparent hidden colors are ignored. Mean is the average visible channel difference divided by 255. Peak is the largest tile mean. Aspect error is the larger width-to-height ratio divided by the smaller one, minus one. The report contains up to 12 highest-error boxes and the total number of threshold violations. This metric is sensitive to small shifts, anti-aliasing and compression. It does not align features automatically or measure usability.
 
@@ -27,11 +30,12 @@ The render is sampled at reference pixel centers by nearest neighbor, with indep
 
 See [examples/rules.json](../examples/rules.json) for the distorted calibration scene. A plan has `size: [width, height]` and one to 256 checks. Each check includes name, kind, box and limit. Boxes are `[x, y, width, height]` in reference pixels with a top-left origin. Without an explicit `actual` box, the tool maps the box proportionally into the render.
 
-| Kind   | Meaning                                                                                                                      |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| circle | Fit an axis-aligned ellipse within a search window. Measure the percentage by which the longer diameter exceeds the shorter. |
-| scale  | Compare the supplied box ratios. Explicitly remap the same component on each image for a component-level measurement.        |
-| pixels | Resample the actual box onto the reference box and measure mean visible error.                                               |
+| Kind       | Meaning                                                                                                                                                                                                    |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| circle     | Fit an axis-aligned ellipse within a search window using signed luminance and color-vector gradients (`polarity`: `auto`, `same`, `any`). Measure ellipse distortion and `[N, E, S, W]` quadrant coverage. |
+| concentric | Fit both `box` (outer) and `inner` circles and measure center offset as a percentage of outer diameter (plus `offsetPx`).                                                                                  |
+| scale      | Compare the supplied box ratios. Explicitly remap the same component on each image for a component-level measurement.                                                                                      |
+| pixels     | Resample the actual box onto the reference box and measure mean visible error.                                                                                                                             |
 
 A circle box must be at least 24 px on each axis. Place it close to the selected edge. The search varies the center within 10% of the starting radii and each radius within 16%. It samples 120 directions. Less than 65% supporting edge coverage yields review, which blocks a pass. Coverage measures supporting samples, not the probability of correctness. Multiple rings, occlusion, rotations and artistic perspective may require a different box or a different check.
 

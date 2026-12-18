@@ -40,12 +40,12 @@ pnpm qa scan reference.png render.png report-001
 pnpm qa check rules.json render.png
 ```
 
-| Command   | Result                                                                            |
-| --------- | --------------------------------------------------------------------------------- |
-| `scan`    | Whole-frame error, worst tiles, heatmap, JSON and Markdown                        |
-| `check`   | Saved circle, region pixel or aspect checks                                       |
-| `capture` | Isolated Chromium screenshot of a local preview at a fixed viewport               |
-| `loop`    | Fresh render, independent scoring, optional repair command and final verification |
+| Command   | Result                                                                                                     |
+| --------- | ---------------------------------------------------------------------------------------------------------- |
+| `scan`    | Whole-frame or masked (`--roi`/`--ignore`/`--shift`) error, heatmap, triptych, JSON and Markdown           |
+| `check`   | Saved circle, concentric, region pixel or aspect checks with optional DOM selector binding and overlay PNG |
+| `capture` | Isolated Chromium screenshot(s) (auto browser fallback, `--storage`, `--dpr`, `--viewports`, `--audit`)    |
+| `loop`    | Fresh render, independent scoring, round-to-round delta, optional repair command and final verification    |
 
 Exit codes are **0** for success, **1** for a mismatch or unresolved review, and **2** for an operational error. Add `--strict` to `scan` to require equal dimensions and zero visible pixel differences. See [measurement details](docs/reference.md) for defaults and limitations.
 

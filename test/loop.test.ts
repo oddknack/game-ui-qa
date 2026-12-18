@@ -68,6 +68,14 @@ test('CLI distinguishes pass, visual failure and operational error', async (t) =
   assert.equal(cli('scan', 'target.png', 'target.png', 'ok', '--strict').status, 0)
   assert.equal(cli('scan', 'target.png', 'render.png', 'changed').status, 1)
   assert.equal(cli('scan', 'target.png', 'render.png', 'changed').status, 2)
+  assert.equal(cli('scan', 'target.png', 'render.png', 'changed', '--overwrite').status, 1)
+  // Verify triptych.png is produced alongside heatmap.png
+  const tripStat = await fs.stat(path.join(dir, 'changed/triptych.png'))
+  assert.ok(tripStat.size > 0)
+  // Mask out the distorted right side via --roi so the untouched left band passes
+  assert.equal(cli('scan', 'target.png', 'render.png', 'masked', '--roi', '0,0,300,420').status, 0)
   await fs.writeFile(path.join(dir, 'rules.json'), JSON.stringify(samplePlan()))
-  assert.equal(cli('check', 'rules.json', 'render.png').status, 1)
+  assert.equal(cli('check', 'rules.json', 'render.png', '--overlay', 'circles.png').status, 1)
+  const ovStat = await fs.stat(path.join(dir, 'circles.png'))
+  assert.ok(ovStat.size > 0)
 })
