@@ -14,5 +14,14 @@ const [template, css] = await Promise.all(
 const html = template
   .replace('/*STYLE*/', () => css)
   .replace('/*SCRIPT*/', () => outputFiles[0].text)
-await mkdir('dist', { recursive: true })
+await mkdir('dist/cli', { recursive: true })
+await build({
+  entryPoints: ['src/cli/index.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  packages: 'external',
+  target: 'node22',
+  outfile: 'dist/cli/index.js',
+})
 await writeFile('dist/game-ui-qa.html', html)

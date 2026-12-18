@@ -78,4 +78,4 @@ Repeat for each viewport, locale and saved state required by the host project. R
 
 ## Maintaining this repository
 
-Use pnpm and strict TypeScript in src. Keep code, comments and CLI messages in English. Update both READMEs for interface changes. Use synthetic fixtures. Run `pnpm verify` and `pnpm demo`. See [Contributing](CONTRIBUTING.md) for release rules.
+Use pnpm and strict TypeScript in src, scripts and test. Keep code, comments and CLI messages in English. Update both READMEs for interface changes. Use synthetic fixtures. Run `pnpm verify` and `pnpm demo`. See [Contributing](CONTRIBUTING.md) for release rules.

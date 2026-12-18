@@ -6,7 +6,7 @@ import { inspect, feedback } from './report.js'
 import type { Options, Report } from '../core/types.js'
 
 type Command = string[]
-interface Job {
+export interface Job {
   target: string
   capture: Command
   fix?: Command

@@ -71,4 +71,6 @@ pnpm verify
 pnpm demo
 ```
 
+Application code, build scripts, packaging and tests use strict TypeScript. Run `pnpm package:release` from a clean Git checkout after building to create the ZIP, HTML and SHA256SUMS locally. Packaging uses Git, zip and unzip.
+
 The TypeScript core is shared by the viewer and CLI. A single-file HTML build is written to `dist/game-ui-qa.html`. See [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) and [MIT license](LICENSE).
