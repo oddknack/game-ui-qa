@@ -268,3 +268,99 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
   assert.match(galleryHtml, /Game UI QA Suite · PASS/)
   assert.match(galleryHtml, /clean-match\/triptych\.png/)
 })
+
+test('v0.5.0 DOM audit catches text-bleed, duplicate-icon, unexpected-wrap, baked-text-leak, and press-shift', async (t) => {
+  const iconSvg =
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10" fill="#ffd84a"/></svg>',
+    )
+  const bakedBgSvg =
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="44"><rect width="240" height="44" fill="#321828"/><text x="12" y="31" font-size="26" font-weight="900" fill="#fff4cc" stroke="#180810" stroke-width="2">BAKED TEXT 04</text></svg>',
+    )
+  const server = createServer((req, res) => {
+    res.setHeader('Content-Type', 'text/html')
+    if (req.url === '/ok-ui') {
+      res.end(`<!doctype html><html><head><style>
+        body{margin:0;background:#1a1228;color:#fff;font:16px sans-serif}
+        #pill{width:140px;height:40px;border:2px solid #d49b42;display:flex;align-items:center;justify-content:center}
+        #cta{position:absolute;left:180px;top:240px;width:120px;height:48px;translate:-50% -50%;border:0;background:#ffcd39;color:#221;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+        #cta::before{content:"";width:20px;height:20px;background:url("${iconSvg}") center/contain no-repeat}
+        #cta.is-pressed{transform:translateY(2px) scale(0.96)}
+        @keyframes safeNudge{0%{transform:translateY(-2px)}50%{transform:translateY(-4px) scale(1.05)}100%{transform:translateY(-2px)}}
+        #cta.nudge{animation:safeNudge 0.4s ease 1}
+        #row{position:absolute;left:10px;top:320px;width:360px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+        #row button{height:48px}
+      </style></head><body>
+        <div id="pill"><span>Seen 0 / 12</span></div>
+        <button id="cta"><span>Equip</span><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 8l4 4 8-8" stroke="#221" fill="none"/></svg></button>
+        <div id="row"><button>A</button><button>B</button><button>C</button></div>
+      </body></html>`)
+      return
+    }
+    res.end(`<!doctype html><html><head><style>
+      body{margin:0;background:#1a1228;color:#fff;font:16px sans-serif}
+      #narrowPill{width:64px;height:36px;border:2px solid #d49b42;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+      #dupBtn{margin-top:8px;width:160px;height:48px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+      #dupBtn::before{content:"";width:22px;height:22px;background:url("${iconSvg}") center/contain no-repeat}
+      #dupBtn img{width:22px;height:22px}
+      #bakedSlot{margin-top:8px;width:240px;height:44px;background:url("${bakedBgSvg}") center/100% 100% no-repeat;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900}
+      #wrapRow{margin-top:8px;width:360px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+      #wrapRow button{height:48px}
+      #jumpBtn{position:absolute;left:280px;top:360px;width:96px;height:96px;transform:translate(-50%,-50%)}
+      @keyframes badNudge{0%{transform:translateY(-2px)}50%{transform:translateY(-5px) scale(1.07)}100%{transform:translateY(-3px)}}
+      #jumpBtn.ready{animation:badNudge 0.5s ease 1}
+    </style></head><body>
+      <div id="narrowPill"><span>Seen Tactics 0 / 12</span></div>
+      <button id="dupBtn"><img src="${iconSvg}" alt="" /><span>Replay</span></button>
+      <div id="bakedSlot">Case 01 Donut</div>
+      <div id="wrapRow"><button>One</button><button>Two</button><button>Three</button><button>Four</button></div>
+      <button id="jumpBtn">Rewind</button>
+    </body></html>`)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const dir = await fs.mkdtemp(path.join(tmpdir(), 'v050-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const addr = server.address()
+  assert.ok(addr && typeof addr !== 'string')
+  const base = 'http://127.0.0.1:' + addr.port
+
+  // Clean screen with leading ::before + trailing svg, translate:-50% -50% safe animation, and 3-in-3 row must pass!
+  const okSnap = await capture(base + '/ok-ui', 390, 500, path.join(dir, 'ok.png'), '#cta', {
+    domOut: path.join(dir, 'ok.dom.json'),
+    auditBackdrop: true,
+    checkPress: true,
+  })
+  assert.ok(okSnap)
+  assert.equal(okSnap.audit.status, 'pass', JSON.stringify(okSnap.audit.issues))
+
+  // Broken screen must trigger ALL FIVE new v0.5.0 failure kinds!
+  const badSnap = await capture(base + '/bad', 390, 500, path.join(dir, 'bad.png'), '#jumpBtn', {
+    domOut: path.join(dir, 'bad.dom.json'),
+    auditBackdrop: true,
+    checkPress: true,
+  })
+  assert.ok(badSnap)
+  assert.equal(badSnap.audit.status, 'fail')
+  const kinds = new Set(badSnap.audit.issues.map((i) => i.kind))
+  assert.ok(kinds.has('text-bleed'), 'missing text-bleed: ' + JSON.stringify(badSnap.audit.issues))
+  assert.ok(
+    kinds.has('duplicate-icon'),
+    'missing duplicate-icon: ' + JSON.stringify(badSnap.audit.issues),
+  )
+  assert.ok(
+    kinds.has('unexpected-wrap'),
+    'missing unexpected-wrap: ' + JSON.stringify(badSnap.audit.issues),
+  )
+  assert.ok(
+    kinds.has('baked-text-leak'),
+    'missing baked-text-leak: ' + JSON.stringify(badSnap.audit.issues),
+  )
+  assert.ok(
+    kinds.has('press-shift'),
+    'missing press-shift: ' + JSON.stringify(badSnap.audit.issues),
+  )
+})

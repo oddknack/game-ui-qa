@@ -11,6 +11,7 @@ import {
   resolvePlanSelectors,
 } from '../src/core/regions.js'
 import { buildTriptych, renderCirclesOverlay } from '../src/core/overlay.js'
+import { backdropFindingsToIssues, detectBakedTextLeaks } from '../src/core/backdrop.js'
 import { fixture, samplePlan } from '../src/core/fixture.js'
 import { feedback } from '../src/cli/report.js'
 import { formatSuiteGalleryHtml } from '../src/cli/gallery.js'
@@ -497,4 +498,48 @@ test('formatSuiteGalleryHtml emits escaped offline HTML gallery with filters and
   assert.match(html, /bad&lt;tag&gt;/)
   assert.ok(!html.includes('boom <script>'))
   assert.match(html, /data-filter="fail"/)
+})
+test('detectBakedTextLeaks ignores smooth gradients and flags sharp baked letter strokes', () => {
+  const W = 240,
+    H = 120
+  const data = new Uint8Array(W * H * 4)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4
+      data[i] = Math.round(60 + (y / H) * 40)
+      data[i + 1] = Math.round(28 + (x / W) * 16)
+      data[i + 2] = 48
+      data[i + 3] = 255
+    }
+  }
+  for (let y = 74; y <= 96; y++) {
+    for (let x = 30; x <= 190; x++) {
+      const stripe = (x - 30) % 10
+      const i = (y * W + x) * 4
+      if (stripe < 3) {
+        data[i] = 255
+        data[i + 1] = 240
+        data[i + 2] = 190
+      } else if (stripe < 5) {
+        data[i] = 18
+        data[i + 1] = 8
+        data[i + 2] = 12
+      }
+    }
+  }
+  const raster = { width: W, height: H, data }
+  const leaks = detectBakedTextLeaks(
+    raster,
+    [
+      { selector: '#cleanSlot', text: 'Clean Title', box: [20, 14, 180, 34] },
+      { selector: '#leakedSlot', text: 'Overlapping Copy', box: [20, 68, 180, 34] },
+    ],
+    1,
+  )
+  assert.equal(leaks.length, 1)
+  assert.equal(leaks[0].selector, '#leakedSlot')
+  assert.ok(leaks[0].sharpFraction >= 0.065)
+  assert.ok(leaks[0].medianCrossings >= 6)
+  const issues = backdropFindingsToIssues(leaks)
+  assert.equal(issues[0].kind, 'baked-text-leak')
 })

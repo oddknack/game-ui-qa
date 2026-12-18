@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.5.0) · 2026-12-18
+
+- Add **baked-text-leak detection** (`--audit-backdrop` / `auditBackdrop` in `suite`, enabled automatically for reference-compared suite screens): hides live DOM text ink temporarily and scans text bounding boxes for residual high-contrast strokes and horizontal crossings, catching un-erased reference text baked into layered backgrounds or ribbons.
+- Add **interactive press & keyframe motion shift detection** (`--check-press`, `--press-selectors`, `--max-press-shift`, enabled automatically in `suite`): temporarily emulates `reducedMotion: 'no-preference'`, tests `.is-pressed` and pauses referenced `@keyframes` animations mid-cycle (including buttons that start disabled, recursing through `@import` and CSS nesting rules) to catch `transform`-clobbering button teleports.
+- Add **safe-box `text-bleed` detection**: inspects real `Range.getClientRects()` bounds of visible text inside framed pills, badges, tabs, and buttons against their padded/framed inner content box, catching unclipped text colliding with decorative borders.
+- Add **`duplicate-icon` detection** for control buttons rendering multiple icons on the same side of text (e.g. `::before` `background-image` + visible `<img>`/`<svg>`), **`unexpected-wrap` detection** for orphan-wrapped CSS Grid action bars and `--single-row-selectors`, and **`broken-asset` network detection** for HTTP `>= 400` CSS/font/image assets.
+- Render detailed `auditSummary` issue lists directly inside generated `gallery.html` suite cards.
+
 ## [0.4.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.4.0) · 2026-12-18
 
 - Fix `analyzeComponents` crashing with `Invalid typed array length` when a DOM component lies outside the captured viewport; clamp intersection bounds safely and report structured `out-of-bounds` component failures in `report.json` and `feedback.md`.

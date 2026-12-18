@@ -20,7 +20,9 @@ const help = `game-ui-qa
   check <rules.json> <render> [reference] [--dom dom.json] [--overlay out.png]
   capture <local-url> <width> <height> <out.png> [ready-selector]
           [--storage json-or-file] [--click selector] [--wait-ms n] [--timeout-ms n] [--dpr 1..3]
-          [--dom-out file.json] [--selectors s1,s2] [--min-target px] [--audit] [--overwrite]
+          [--dom-out file.json] [--selectors s1,s2] [--min-target px] [--audit]
+          [--audit-backdrop] [--check-press] [--press-selectors s1,s2] [--max-press-shift px]
+          [--single-row-selectors s1,s2] [--overwrite]
   capture <local-url> --viewports w1xh1,w2xh2 --out-dir <dir> [--ready selector] [capture flags]
   suite <manifest.json> <out-dir> [--only id1,id2] [--overwrite]
   loop <trusted-job.json>
@@ -203,11 +205,14 @@ async function main([action, ...args]: string[]) {
         '--dom-out',
         '--selectors',
         '--min-target',
+        '--press-selectors',
+        '--max-press-shift',
+        '--single-row-selectors',
         '--viewports',
         '--out-dir',
         '--ready',
       ]),
-      new Set(['--overwrite', '--audit']),
+      new Set(['--overwrite', '--audit', '--audit-backdrop', '--check-press']),
     )
     const storageArg = values.get('--storage')?.at(-1) ?? values.get('--local-storage')?.at(-1)
     const opts: CaptureOptions = {
@@ -227,6 +232,21 @@ async function main([action, ...args]: string[]) {
       minTarget: values.has('--min-target')
         ? Number(values.get('--min-target')!.at(-1))
         : undefined,
+      auditBackdrop: bools.has('--audit-backdrop'),
+      checkPress: bools.has('--check-press'),
+      pressSelectors: values
+        .get('--press-selectors')
+        ?.flatMap((s) => s.split(','))
+        .map((s) => s.trim())
+        .filter(Boolean),
+      maxPressShift: values.has('--max-press-shift')
+        ? Number(values.get('--max-press-shift')!.at(-1))
+        : undefined,
+      singleRowSelectors: values
+        .get('--single-row-selectors')
+        ?.flatMap((s) => s.split(','))
+        .map((s) => s.trim())
+        .filter(Boolean),
       localStorage: storageArg ? await parseStorage(storageArg) : undefined,
     }
     const vpArg = values.get('--viewports')?.at(-1)

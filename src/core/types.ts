@@ -114,7 +114,18 @@ export interface DomRectInfo {
   pseudoAfter?: Box
 }
 export interface DomAuditIssue {
-  kind: 'touch-target' | 'text-overflow' | 'viewport-overflow' | 'clipped' | 'broken-image'
+  kind:
+    | 'touch-target'
+    | 'text-overflow'
+    | 'text-bleed'
+    | 'viewport-overflow'
+    | 'clipped'
+    | 'broken-image'
+    | 'broken-asset'
+    | 'duplicate-icon'
+    | 'unexpected-wrap'
+    | 'baked-text-leak'
+    | 'press-shift'
   selector: string
   detail: string
   box?: Box
@@ -145,6 +156,11 @@ export interface SuiteScreen {
   storage?: Record<string, unknown>
   selectors?: string[]
   audit?: boolean
+  auditBackdrop?: boolean
+  checkPress?: boolean
+  pressSelectors?: string[]
+  maxPressShift?: number
+  singleRowSelectors?: string[]
   minTarget?: number
   reference?: string
   roi?: Box
@@ -165,6 +181,9 @@ export interface SuiteManifest {
   waitMs?: number
   timeoutMs?: number
   minTarget?: number
+  auditBackdrop?: boolean
+  checkPress?: boolean
+  maxPressShift?: number
   shift?: number
   alignSearch?: number
   limits?: Partial<Limits>
@@ -180,6 +199,7 @@ export interface SuiteItemResult {
   reportDir?: string
   auditStatus?: 'pass' | 'fail'
   auditIssues?: number
+  auditSummary?: string[]
   runtimeErrors?: number
   mean?: number
   peak?: number

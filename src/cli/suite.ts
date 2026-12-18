@@ -181,11 +181,21 @@ export async function runSuite(
               domOut: domFile,
               selectors,
               minTarget: screen.minTarget ?? manifest.minTarget,
+              auditBackdrop: screen.auditBackdrop ?? manifest.auditBackdrop ?? Boolean(refPath),
+              checkPress: screen.checkPress ?? manifest.checkPress ?? doAudit,
+              pressSelectors: screen.pressSelectors,
+              maxPressShift: screen.maxPressShift ?? manifest.maxPressShift,
+              singleRowSelectors: screen.singleRowSelectors,
             },
           )
           if (dom) {
             item.auditStatus = dom.audit.status
             item.auditIssues = dom.audit.issues.length
+            if (dom.audit.issues.length) {
+              item.auditSummary = dom.audit.issues
+                .slice(0, 6)
+                .map((i) => `${i.kind}@${i.selector}: ${i.detail}`)
+            }
             item.runtimeErrors = dom.errors?.length ?? 0
             if (doAudit && dom.audit.status === 'fail') item.status = 'fail'
           }
