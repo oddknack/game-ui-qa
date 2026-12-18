@@ -12,6 +12,7 @@ import {
 } from '../src/core/regions.js'
 import { buildTriptych, renderCirclesOverlay } from '../src/core/overlay.js'
 import { backdropFindingsToIssues, detectBakedTextLeaks } from '../src/core/backdrop.js'
+import { buildLayoutFromDom, renderLayoutOverlay, validateLayout } from '../src/core/layout.js'
 import { fixture, samplePlan } from '../src/core/fixture.js'
 import { feedback } from '../src/cli/report.js'
 import { formatSuiteGalleryHtml } from '../src/cli/gallery.js'
@@ -542,4 +543,53 @@ test('detectBakedTextLeaks ignores smooth gradients and flags sharp baked letter
   assert.ok(leaks[0].medianCrossings >= 6)
   const issues = backdropFindingsToIssues(leaks)
   assert.equal(issues[0].kind, 'baked-text-leak')
+})
+test('buildLayoutFromDom, validateLayout, and renderLayoutOverlay enforce design-space geometry contracts', () => {
+  const dom: DomSnapshot = {
+    url: 'http://127.0.0.1:4180/',
+    viewport: [390, 845],
+    dpr: 2,
+    elements: {
+      '#cta': {
+        selector: '#cta',
+        box: [15, 650, 360, 72],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+      '#pill': {
+        selector: '#pill',
+        box: [290, 22, 90, 39],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+    },
+    audit: { status: 'pass', minTarget: 44, horizontalOverflow: false, issues: [] },
+  }
+  const layout = buildLayoutFromDom('sample', [640, 1387], dom, { tolerancePx: 4 })
+  assert.equal(layout.elements.length, 2)
+  const exact = validateLayout(layout, dom)
+  assert.ok(exact.every((f) => f.status === 'pass' && f.maxError <= 1))
+
+  // Shift #cta down by 12 design px -> must fail with drift note
+  const shiftedDom: DomSnapshot = {
+    ...dom,
+    elements: {
+      ...dom.elements,
+      '#cta': { ...dom.elements['#cta'], box: [15, 658, 360, 72] },
+    },
+  }
+  const drifted = validateLayout(layout, shiftedDom)
+  const ctaFinding = drifted.find((f) => f.selector === '#cta')
+  assert.ok(ctaFinding && ctaFinding.status === 'fail' && ctaFinding.maxError > 10)
+  assert.match(ctaFinding.note ?? '', /drift/)
+
+  const baseImg = fixture(false)
+  const overlay = renderLayoutOverlay(
+    baseImg,
+    { ...layout, designSize: [baseImg.width, baseImg.height] },
+    drifted,
+  )
+  assert.deepEqual([overlay.width, overlay.height], [baseImg.width, baseImg.height])
 })

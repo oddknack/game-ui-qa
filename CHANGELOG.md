@@ -2,6 +2,7 @@
 
 ## [0.5.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.5.0) · 2026-12-18
 
+- Add **`init-layout`** (`init-layout <ref> <dom.json> <out.layout.json> [--overlay out.png]`) and **`--layout <screen.layout.json>`** (in `scan` and `suite`) to generate and enforce design-space element coordinate contracts with visual pass/fail box overlays (`layout-overlay.png`).
 - Add **baked-text-leak detection** (`--audit-backdrop` / `auditBackdrop` in `suite`, enabled automatically for reference-compared suite screens): hides live DOM text ink temporarily and scans text bounding boxes for residual high-contrast strokes and horizontal crossings, catching un-erased reference text baked into layered backgrounds or ribbons.
 - Add **interactive press & keyframe motion shift detection** (`--check-press`, `--press-selectors`, `--max-press-shift`, enabled automatically in `suite`): temporarily emulates `reducedMotion: 'no-preference'`, tests `.is-pressed` and pauses referenced `@keyframes` animations mid-cycle (including buttons that start disabled, recursing through `@import` and CSS nesting rules) to catch `transform`-clobbering button teleports.
 - Add **safe-box `text-bleed` detection**: inspects real `Range.getClientRects()` bounds of visible text inside framed pills, badges, tabs, and buttons against their padded/framed inner content box, catching unclipped text colliding with decorative borders.

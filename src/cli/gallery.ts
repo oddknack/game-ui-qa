@@ -44,6 +44,11 @@ export function formatSuiteGalleryHtml(summary: SuiteSummary, outDir: string): s
           `<span class="chip">Rules: <b>${it.checksPassed ?? 0}/${it.checksTotal}</b></span>`,
         )
       }
+      if (it.layoutTotal !== undefined) {
+        metrics.push(
+          `<span class="chip">Layout: <b>${it.layoutPassed ?? 0}/${it.layoutTotal}</b></span>`,
+        )
+      }
       if (it.alignmentHint) {
         const h = it.alignmentHint
         metrics.push(
@@ -62,12 +67,17 @@ export function formatSuiteGalleryHtml(summary: SuiteSummary, outDir: string): s
         renderHref && renderHref !== imgHref
           ? `<a class="raw-link" href="${escapeHtml(renderHref)}" target="_blank" rel="noopener">Render</a>`
           : ''
+      const layoutHref = relHref(outDir, it.layoutOverlayFile)
+      const layoutLink = layoutHref
+        ? `<a class="raw-link" href="${escapeHtml(layoutHref)}" target="_blank" rel="noopener">Layout</a>`
+        : ''
       return `<article class="card ${statusClass}" data-status="${escapeHtml(it.status)}">
   <header class="card-head">
     <div class="title-wrap">
       <h2>${escapeHtml(it.id)}</h2>
       <span class="vp">${escapeHtml(it.viewport.join('x'))}</span>
       ${rawLink}
+      ${layoutLink}
     </div>
     <span class="badge ${statusClass}">${escapeHtml(it.status.toUpperCase())}</span>
   </header>
