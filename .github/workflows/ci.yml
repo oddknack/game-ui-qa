@@ -56,7 +56,6 @@ jobs:
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
-          test -s "docs/releases/$GITHUB_REF_NAME.md"
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: bash scripts/package.sh
@@ -64,6 +63,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" artifacts/* --verify-tag \
-            --title "Game UI QA $GITHUB_REF_NAME" \
-            --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+          notes="docs/releases/$GITHUB_REF_NAME.md"
+          args=(--verify-tag --title "Game UI QA $GITHUB_REF_NAME" --generate-notes)
+          if [[ -s "$notes" ]]; then
+            args+=(--notes "$(cat "$notes")")
+          fi
+          gh release create "$GITHUB_REF_NAME" artifacts/* "${args[@]}"

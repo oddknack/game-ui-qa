@@ -20,7 +20,7 @@ Use an explicit test for each bug. Check CLI and browser behavior for shared cha
 
 ## Maintainer release procedure
 
-1. Update package.json, CHANGELOG.md and docs/releases/vX.Y.Z.md. Review the diff, lockfile and local verification.
-2. Push the reviewed commit to main. Wait for both CI jobs to pass.
+1. Update package.json and CHANGELOG.md. Optionally add docs/releases/vX.Y.Z.md for setup or migration notes. Review the diff, lockfile and local verification.
+2. Open a pull request against main. Keep it up to date, resolve review threads and pass both required CI jobs. Merge through GitHub and wait for the main checks.
 3. With release authorization, create an annotated stable tag matching package.json at that exact commit. Push only that tag.
-4. The workflow rechecks the package, builds a standalone HTML file and ZIP, and publishes a GitHub Release with SHA256SUMS. Verify the downloaded files. Never repoint a published tag.
+4. The workflow rechecks the package, builds a standalone HTML file and ZIP, and publishes a GitHub Release with SHA256SUMS. GitHub generates the merged PR list, contributor credits and full changelog. Optional notes appear above the generated section. Verify the downloaded files. Never repoint a published tag.
