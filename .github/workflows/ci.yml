@@ -33,39 +33,46 @@ jobs:
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm verify
       - run: pnpm demo
-      - name: Check release package
-        run: bash scripts/package.sh
+      - name: Package and verify release files
+        run: pnpm package:release
+      - name: Stage optional release notes
+        if: matrix.node == 24 && github.ref_type == 'tag'
+        run: |
+          notes="docs/releases/$GITHUB_REF_NAME.md"
+          if [[ -s "$notes" ]]; then
+            cp "$notes" artifacts/notes.md
+          fi
+      - name: Upload verified files
+        if: matrix.node == 24
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: game-ui-qa-release
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 7
 
   release:
+    name: Publish GitHub Release
     if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - name: Match the stable tag to the package version
-        run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: bash scripts/package.sh
-      - name: Publish GitHub Release
+          name: game-ui-qa-release
+          path: ${{ runner.temp }}/release
+      - name: Verify checksums and publish with contributor credits
+        working-directory: ${{ runner.temp }}/release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          notes="docs/releases/$GITHUB_REF_NAME.md"
+          sha256sum --check SHA256SUMS
           args=(--verify-tag --title "Game UI QA $GITHUB_REF_NAME" --generate-notes)
-          if [[ -s "$notes" ]]; then
-            args+=(--notes "$(cat "$notes")")
+          if [[ -s notes.md ]]; then
+            args+=(--notes "$(cat notes.md)")
           fi
-          gh release create "$GITHUB_REF_NAME" artifacts/* "${args[@]}"
+          gh release create "$GITHUB_REF_NAME" game-ui-qa.html "game-ui-qa-$GITHUB_REF_NAME.zip" SHA256SUMS "${args[@]}"

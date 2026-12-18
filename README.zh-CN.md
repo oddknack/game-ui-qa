@@ -68,4 +68,6 @@ pnpm verify
 pnpm demo
 ```
 
+应用、构建脚本、打包器和测试统一使用严格模式的 TypeScript。在干净的 Git 仓库中构建后，运行 `pnpm package:release` 可在本地生成 ZIP、HTML 和 SHA256SUMS。打包依赖 Git、zip 和 unzip。
+
 浏览器与命令行共享 TypeScript 核心，构建后的离线页面位于 `dist/game-ui-qa.html`。参阅[贡献指南](CONTRIBUTING.md)、[安全说明](SECURITY.md)与 [MIT 许可证](LICENSE)。

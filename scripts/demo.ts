@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { fixture, samplePlan } from '../dist/core/fixture.js'
-import { saveImage } from '../dist/cli/images.js'
-import { loop } from '../dist/cli/loop.js'
+import { fixture, samplePlan } from '../src/core/fixture.js'
+import { saveImage } from '../src/cli/images.js'
+import { loop, type Job } from '../src/cli/loop.js'
 
 // This local test adapter never calls a model or edits a real project.
 const [mode, file] = process.argv.slice(2)
@@ -11,7 +11,9 @@ if (mode === 'capture') {
   const state = await fs.readFile('layout.txt', 'utf8')
   await saveImage(file, fixture(state === 'stretched'))
 } else if (mode === 'repair') {
-  const report = JSON.parse(await fs.readFile(file, 'utf8'))
+  const report: Pick<import('../src/core/types.js').Report, 'status'> = JSON.parse(
+    await fs.readFile(file, 'utf8'),
+  )
   if (report.status !== 'fail') throw Error('Unexpected repair')
   await fs.writeFile('layout.txt', 'round')
 } else {
@@ -22,7 +24,7 @@ if (mode === 'capture') {
   await saveImage(path.join(dir, 'distorted.png'), fixture(true))
   await fs.writeFile(path.join(dir, 'rules.json'), JSON.stringify(samplePlan(), null, 2))
   await fs.writeFile(path.join(dir, 'layout.txt'), 'stretched')
-  const job = {
+  const job: Job = {
     target: 'goal.png',
     scope: 'Change only layout.txt',
     maxFixes: 1,

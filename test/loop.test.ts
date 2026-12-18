@@ -1,20 +1,20 @@
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { loop } from '../dist/cli/loop.js'
-import { saveImage } from '../dist/cli/images.js'
-import { fixture, samplePlan } from '../dist/core/fixture.js'
+import { loop, type Job } from '../src/cli/loop.js'
+import { saveImage } from '../src/cli/images.js'
+import { fixture, samplePlan } from '../src/core/fixture.js'
 
-async function setup(t) {
+async function setup(t: TestContext) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'game-ui-qa-'))
   t.after(() => fs.rm(dir, { recursive: true, force: true }))
   await saveImage(path.join(dir, 'target.png'), fixture(false))
   await saveImage(path.join(dir, 'render.png'), fixture())
   const file = path.join(dir, 'job.json')
-  const job = {
+  const job: Job = {
     target: 'target.png',
     scope: 'Edit the layout fixture only',
     capture: [
@@ -24,7 +24,7 @@ async function setup(t) {
       '{actual}',
     ],
   }
-  const run = async (overrides) => {
+  const run = async (overrides: Partial<Job> = {}) => {
     await fs.writeFile(file, JSON.stringify({ ...job, ...overrides }))
     return loop(file)
   }
@@ -60,7 +60,7 @@ test('a failed functional check overrides a visual pass', async (t) => {
 })
 test('CLI distinguishes pass, visual failure and operational error', async (t) => {
   const { dir } = await setup(t)
-  const cli = (...args) =>
+  const cli = (...args: string[]) =>
     spawnSync(process.execPath, [path.resolve('dist/cli/index.js'), ...args], {
       cwd: dir,
       encoding: 'utf8',

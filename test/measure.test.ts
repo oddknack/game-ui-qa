@@ -1,8 +1,9 @@
+import type { Rule } from '../src/core/types.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { scan, STRICT } from '../dist/core/scan.js'
-import { analyze } from '../dist/core/regions.js'
-import { fixture, samplePlan } from '../dist/core/fixture.js'
+import { scan, STRICT } from '../src/core/scan.js'
+import { analyze } from '../src/core/regions.js'
+import { fixture, samplePlan } from '../src/core/fixture.js'
 
 test('a stretched seat can surround a perfectly round button', () => {
   const [seat, button] = analyze(null, fixture(), samplePlan())
@@ -19,7 +20,8 @@ test('invalid plan, option and region fail closed', () => {
   const a = fixture(),
     plan = samplePlan()
   assert.throws(() => analyze(null, a, { ...plan, checks: [] }))
-  assert.throws(() => scan(a, a, { limits: { peaks: 3 } }))
+  // Exercise an invalid key arriving from an untyped JSON options file.
+  assert.throws(() => scan(a, a, JSON.parse('{"limits":{"peaks":3}}')), /Unknown limit/)
   assert.throws(() => scan(a, a, { tile: 0 }))
   plan.checks[0].box = [-1, 2, 3, 4]
   assert.throws(() => analyze(null, a, plan))
@@ -50,17 +52,21 @@ test('ignore invisible colors and detect alpha changes', () => {
   assert.equal(scan(a, b, STRICT).status, 'pass')
   b.data[3] = 255
   assert.equal(scan(a, b, STRICT).status, 'fail')
-  const check = { kind: 'pixels', name: 'alpha', box: [0, 0, 1, 1], limit: 0 }
+  const check: Rule = { kind: 'pixels', name: 'alpha', box: [0, 0, 1, 1], limit: 0 }
   assert.equal(analyze(a, b, { size: [720, 420], checks: [check] })[0].status, 'fail')
 })
 test('uniform resizing differs from aspect distortion', () => {
-  const blank = (width, height) => ({ width, height, data: new Uint8Array(width * height * 4) })
+  const blank = (width: number, height: number) => ({
+    width,
+    height,
+    data: new Uint8Array(width * height * 4),
+  })
   const a = blank(10, 10),
     b = blank(20, 20)
   assert.equal(scan(a, b).status, 'pass')
   assert.equal(scan(a, b, STRICT).status, 'fail')
   assert.equal(scan(a, blank(20, 10)).aspect, 100)
-  const check = {
+  const check: Rule = {
     kind: 'scale',
     name: 'ratio',
     box: [0, 0, 10, 10],

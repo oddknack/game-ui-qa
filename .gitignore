@@ -9,3 +9,4 @@ coverage/
 .vscode/
 
 examples/reference.png
+.build/
