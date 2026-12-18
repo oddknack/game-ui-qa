@@ -1,6 +1,7 @@
 import type {
   Raster,
   Box,
+  ComponentFinding,
   Plan,
   Finding,
   Fit,
@@ -206,6 +207,198 @@ function lookupDomBox(
     Math.max(1, Math.round(raw[2] * sx)),
     Math.max(1, Math.round(raw[3] * sy)),
   ]
+}
+export function ignoreBoxesFromDom(
+  dom: DomSnapshot | undefined,
+  selectors: string[] | undefined,
+  targetSize: Size,
+  pad = 2,
+): Box[] {
+  if (!dom || !selectors?.length) return []
+  if (!Number.isFinite(pad) || pad < 0 || pad > 64)
+    throw Error('ignorePad must be a number between 0 and 64')
+  const sx = targetSize[0] / dom.viewport[0],
+    sy = targetSize[1] / dom.viewport[1]
+  const boxes: Box[] = []
+  for (const sel of selectors) {
+    const entry = dom.elements[sel]
+    if (!entry || !entry.visible) continue
+    const [x, y, w, h] = entry.box
+    if (w <= 0 || h <= 0) continue
+    const rx = Math.max(0, Math.floor((x - pad) * sx))
+    const ry = Math.max(0, Math.floor((y - pad) * sy))
+    const rx2 = Math.min(targetSize[0], Math.ceil((x + w + pad) * sx))
+    const ry2 = Math.min(targetSize[1], Math.ceil((y + h + pad) * sy))
+    if (rx2 - rx >= 1 && ry2 - ry >= 1) boxes.push([rx, ry, rx2 - rx, ry2 - ry])
+  }
+  return boxes
+}
+export function analyzeComponents(
+  ref: Raster,
+  actual: Raster,
+  dom: DomSnapshot,
+  selectors: string[],
+  limit = 12,
+  shift = 1,
+): ComponentFinding[] {
+  if (!Number.isFinite(limit) || limit < 0 || limit > 100)
+    throw Error('componentLimit must be between 0 and 100')
+  if (!Number.isInteger(shift) || shift < 0 || shift > 2)
+    throw Error('shift must be an integer between 0 and 2')
+  const sxRef = ref.width / dom.viewport[0],
+    syRef = ref.height / dom.viewport[1]
+  const sxAct = actual.width / dom.viewport[0],
+    syAct = actual.height / dom.viewport[1]
+  const findings: ComponentFinding[] = []
+  const round2 = (n: number) => Math.round(n * 100) / 100
+
+  for (const sel of selectors) {
+    const entry = dom.elements[sel]
+    if (!entry || !entry.visible) continue
+    const [ex, ey, ew, eh] = entry.box
+    if (ew < 4 || eh < 4) continue
+    const rx0 = Math.max(0, Math.floor(ex * sxRef))
+    const ry0 = Math.max(0, Math.floor(ey * syRef))
+    const rw = Math.min(ref.width - rx0, Math.max(4, Math.round(ew * sxRef)))
+    const rh = Math.min(ref.height - ry0, Math.max(4, Math.round(eh * syRef)))
+    const ax0 = Math.max(0, Math.floor(ex * sxAct))
+    const ay0 = Math.max(0, Math.floor(ey * syAct))
+    const aw = Math.min(actual.width - ax0, Math.max(4, Math.round(ew * sxAct)))
+    const ah = Math.min(actual.height - ay0, Math.max(4, Math.round(eh * syAct)))
+
+    let diffSum = 0,
+      count = 0
+    let rA = 0,
+      gA = 0,
+      bA = 0,
+      rB = 0,
+      gB = 0,
+      bB = 0
+    const lumaA = new Float32Array(rw * rh)
+    const lumaB = new Float32Array(rw * rh)
+    for (let y = 0; y < rh; y++) {
+      const sy = ry0 + y
+      const by0 = Math.min(actual.height - 1, ay0 + Math.floor(((y + 0.5) * ah) / rh))
+      for (let x = 0; x < rw; x++) {
+        const sx = rx0 + x
+        const bx0 = Math.min(actual.width - 1, ax0 + Math.floor(((x + 0.5) * aw) / rw))
+        const ai = 4 * (sy * ref.width + sx)
+        const bi0 = 4 * (by0 * actual.width + bx0)
+        lumaA[y * rw + x] =
+          0.299 * ref.data[ai] + 0.587 * ref.data[ai + 1] + 0.114 * ref.data[ai + 2]
+        lumaB[y * rw + x] =
+          0.299 * actual.data[bi0] + 0.587 * actual.data[bi0 + 1] + 0.114 * actual.data[bi0 + 2]
+        rA += ref.data[ai]
+        gA += ref.data[ai + 1]
+        bA += ref.data[ai + 2]
+        rB += actual.data[bi0]
+        gB += actual.data[bi0 + 1]
+        bB += actual.data[bi0 + 2]
+        let d = pixelDifference(ref.data, ai, actual.data, bi0)
+        if (shift > 0 && d > 0) {
+          for (let dy = -shift; dy <= shift && d > 0; dy++) {
+            const ny = by0 + dy
+            if (ny < 0 || ny >= actual.height) continue
+            for (let dx = -shift; dx <= shift && d > 0; dx++) {
+              if (dx === 0 && dy === 0) continue
+              const nx = bx0 + dx
+              if (nx < 0 || nx >= actual.width) continue
+              const cand = pixelDifference(ref.data, ai, actual.data, 4 * (ny * actual.width + nx))
+              if (cand < d) d = cand
+            }
+          }
+        }
+        diffSum += d
+        count++
+      }
+    }
+    const mean = count > 0 ? diffSum / (count * 2.55) : 0
+    const chroma =
+      count > 0
+        ? (Math.abs(rA - rB) + Math.abs(gA - gB) + Math.abs(bA - bB)) / (3 * count * 2.55)
+        : 0
+
+    const edgeA = new Uint8Array(rw * rh)
+    const edgeB = new Uint8Array(rw * rh)
+    const edgeThresh = 64
+    for (let y = 1; y < rh - 1; y++) {
+      for (let x = 1; x < rw - 1; x++) {
+        const idx = y * rw + x
+        const gxA =
+          -lumaA[idx - rw - 1] +
+          lumaA[idx - rw + 1] -
+          2 * lumaA[idx - 1] +
+          2 * lumaA[idx + 1] -
+          lumaA[idx + rw - 1] +
+          lumaA[idx + rw + 1]
+        const gyA =
+          -lumaA[idx - rw - 1] -
+          2 * lumaA[idx - rw] -
+          lumaA[idx - rw + 1] +
+          lumaA[idx + rw - 1] +
+          2 * lumaA[idx + rw] +
+          lumaA[idx + rw + 1]
+        if (Math.hypot(gxA, gyA) >= edgeThresh) edgeA[idx] = 1
+        const gxB =
+          -lumaB[idx - rw - 1] +
+          lumaB[idx - rw + 1] -
+          2 * lumaB[idx - 1] +
+          2 * lumaB[idx + 1] -
+          lumaB[idx + rw - 1] +
+          lumaB[idx + rw + 1]
+        const gyB =
+          -lumaB[idx - rw - 1] -
+          2 * lumaB[idx - rw] -
+          lumaB[idx - rw + 1] +
+          lumaB[idx + rw - 1] +
+          2 * lumaB[idx + rw] +
+          lumaB[idx + rw + 1]
+        if (Math.hypot(gxB, gyB) >= edgeThresh) edgeB[idx] = 1
+      }
+    }
+    const nearEdge = (mask: Uint8Array, x: number, y: number) => {
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy
+        if (ny < 0 || ny >= rh) continue
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx
+          if (nx >= 0 && nx < rw && mask[ny * rw + nx]) return true
+        }
+      }
+      return false
+    }
+    let matchedA = 0,
+      matchedB = 0,
+      totalA = 0,
+      totalB = 0
+    for (let y = 1; y < rh - 1; y++) {
+      for (let x = 1; x < rw - 1; x++) {
+        const idx = y * rw + x
+        if (edgeA[idx]) {
+          totalA++
+          if (nearEdge(edgeB, x, y)) matchedA++
+        }
+        if (edgeB[idx]) {
+          totalB++
+          if (nearEdge(edgeA, x, y)) matchedB++
+        }
+      }
+    }
+    const edgeIou =
+      totalA + totalB === 0 ? 100 : (100 * (matchedA + matchedB)) / Math.max(1, totalA + totalB)
+    const status = mean <= limit ? 'pass' : 'fail'
+    findings.push({
+      selector: sel,
+      box: [rx0, ry0, rw, rh],
+      actual: [ax0, ay0, aw, ah],
+      mean: round2(mean),
+      edgeIou: round2(edgeIou),
+      chroma: round2(chroma),
+      limit,
+      status,
+    })
+  }
+  return findings
 }
 export function resolvePlanSelectors(plan: Plan, actualSize: Size, dom?: DomSnapshot): Plan {
   if (!dom) return plan

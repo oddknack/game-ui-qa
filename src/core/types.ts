@@ -53,6 +53,24 @@ export interface Limits {
   peak: number
   aspect: number
 }
+export interface ComponentFinding {
+  selector: string
+  box: Box
+  actual: Box
+  mean: number
+  edgeIou: number
+  chroma: number
+  limit: number
+  status: 'pass' | 'fail'
+}
+export interface AlignmentHint {
+  dx: number
+  dy: number
+  actualDx: number
+  actualDy: number
+  alignedMean: number
+  improvement: number
+}
 export interface Options {
   tile?: number
   limits?: Partial<Limits>
@@ -61,6 +79,7 @@ export interface Options {
   roi?: Box
   ignore?: Box[]
   shift?: number
+  alignSearch?: number
 }
 export interface Report {
   status: 'pass' | 'fail'
@@ -77,10 +96,12 @@ export interface Report {
   limits: Limits
   regions: { box: Box; actual: Box; error: number }[]
   checks?: Finding[]
+  components?: ComponentFinding[]
   roi?: Box
   ignore?: Box[]
   shift?: number
   masked?: number
+  alignmentHint?: AlignmentHint
 }
 export interface DomRectInfo {
   selector: string
@@ -92,7 +113,7 @@ export interface DomRectInfo {
   pseudoAfter?: Box
 }
 export interface DomAuditIssue {
-  kind: 'touch-target' | 'text-overflow' | 'viewport-overflow' | 'clipped'
+  kind: 'touch-target' | 'text-overflow' | 'viewport-overflow' | 'clipped' | 'broken-image'
   selector: string
   detail: string
   box?: Box
@@ -102,10 +123,77 @@ export interface DomSnapshot {
   viewport: Size
   dpr: number
   elements: Record<string, DomRectInfo>
+  errors?: string[]
   audit: {
     status: 'pass' | 'fail'
     minTarget: number
     horizontalOverflow: boolean
     issues: DomAuditIssue[]
   }
+}
+export interface SuiteScreen {
+  id: string
+  url: string
+  viewport?: Size
+  viewports?: Size[]
+  dpr?: number
+  ready?: string
+  clicks?: string[]
+  waitMs?: number
+  timeoutMs?: number
+  storage?: Record<string, unknown>
+  selectors?: string[]
+  audit?: boolean
+  minTarget?: number
+  reference?: string
+  roi?: Box
+  ignore?: Box[]
+  ignoreSelectors?: string[]
+  ignorePad?: number
+  componentSelectors?: string[]
+  componentLimit?: number
+  shift?: number
+  alignSearch?: number
+  limits?: Partial<Limits>
+  rules?: string | Plan
+}
+export interface SuiteManifest {
+  baseUrl?: string
+  viewport?: Size
+  dpr?: number
+  waitMs?: number
+  timeoutMs?: number
+  minTarget?: number
+  shift?: number
+  alignSearch?: number
+  limits?: Partial<Limits>
+  screens: SuiteScreen[]
+}
+export interface SuiteItemResult {
+  id: string
+  viewport: Size
+  status: 'pass' | 'fail' | 'error'
+  renderFile?: string
+  domFile?: string
+  reportDir?: string
+  auditStatus?: 'pass' | 'fail'
+  auditIssues?: number
+  runtimeErrors?: number
+  mean?: number
+  peak?: number
+  hotCount?: number
+  alignmentHint?: AlignmentHint
+  checksPassed?: number
+  checksTotal?: number
+  componentsPassed?: number
+  componentsTotal?: number
+  error?: string
+}
+export interface SuiteSummary {
+  status: 'pass' | 'fail'
+  total: number
+  passed: number
+  failed: number
+  durationMs: number
+  items: SuiteItemResult[]
 }

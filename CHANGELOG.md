@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.3.0) · 2026-12-18
+
+- Add `suite <manifest.json> <out-dir> [--only id1,id2] [--overwrite]` to run multi-screen capture, DOM audit, masked comparison, alignment hints, and geometry checks in one shared Chromium browser with unified `summary.json` and `summary.md` scorecards.
+- Add `--align-search 0..64` coarse-to-fine translation offset detection to `scan` (reported as `alignmentHint` in `report.json` and `feedback.md`).
+- Add `--ignore-selectors s1,s2` and `--ignore-pad px` to `scan` so dynamic DOM regions can be masked directly from `--dom` snapshots.
+- Add `--check-selectors s1,s2` and `--component-limit pct` to `scan` (and `componentSelectors` / `componentLimit` in `suite`) for per-component pixel error, Sobel edge-shape IoU, and chroma checking so wrong small icons or mismatched button borders are never diluted by whole-screen averages.
+- Harden `capture`: add `--timeout-ms`, wait for visible `<img>` decoding, ignore `[inert]` / `opacity: 0` ancestors during `--audit`, flag broken visible images (`naturalWidth === 0`), record `pageerror` / `console.error` diagnostics, and emit actionable click-vs-ready hints on timeout.
+- Add `--version` / `-v` CLI support.
+
 ## [0.2.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.2.0) · 2026-12-18
 
 - Add `--roi`, repeatable `--ignore` dynamic-region masks, `--shift` 1–2 px tolerance, and `--overwrite` to `scan`.

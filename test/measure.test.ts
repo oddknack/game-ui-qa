@@ -1,10 +1,21 @@
 import type { DomSnapshot, Plan, Rule } from '../src/core/types.js'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { scan, STRICT } from '../src/core/scan.js'
-import { analyze, resolvePlanSelectors } from '../src/core/regions.js'
+import {
+  analyze,
+  analyzeComponents,
+  ignoreBoxesFromDom,
+  resolvePlanSelectors,
+} from '../src/core/regions.js'
 import { buildTriptych, renderCirclesOverlay } from '../src/core/overlay.js'
 import { fixture, samplePlan } from '../src/core/fixture.js'
+import { feedback } from '../src/cli/report.js'
+import { formatSuiteMarkdown } from '../src/cli/suite.js'
+
+const runCli = promisify(execFile)
 
 test('a stretched seat can surround a perfectly round button', () => {
   const [seat, button] = analyze(null, fixture(), samplePlan())
@@ -242,4 +253,163 @@ test('resolvePlanSelectors maps DOM boxes and pseudo-elements, and overlay build
   assert.deepEqual([trip.width, trip.height], [720, 420 * 3 + 4])
   const overlay = renderCirclesOverlay(b, analyze(null, b, samplePlan()))
   assert.deepEqual([overlay.width, overlay.height], [b.width, b.height])
+})
+test('alignSearch detects vertical/horizontal translation offsets and formats feedback', () => {
+  const W = 200,
+    H = 200
+  const make = (ox: number, oy: number) => {
+    const data = new Uint8ClampedArray(W * H * 4)
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = 4 * (y * W + x)
+        const inBox = x >= 40 + ox && x < 140 + ox && y >= 40 + oy && y < 120 + oy
+        data[i] = inBox ? 245 : 22
+        data[i + 1] = inBox ? 196 : 16
+        data[i + 2] = inBox ? 64 : 44
+        data[i + 3] = 255
+      }
+    return { width: W, height: H, data }
+  }
+  const ref = make(0, 0)
+  const shifted = make(6, 18)
+  const rep = scan(ref, shifted, { alignSearch: 32 })
+  assert.equal(rep.status, 'fail')
+  assert.ok(rep.alignmentHint, 'expected alignmentHint for shifted render')
+  assert.equal(rep.alignmentHint.dx, -6)
+  assert.equal(rep.alignmentHint.dy, -18)
+  assert.equal(rep.alignmentHint.actualDx, -6)
+  assert.equal(rep.alignmentHint.actualDy, -18)
+  assert.ok(rep.alignmentHint.alignedMean < 0.2)
+  assert.ok(rep.alignmentHint.improvement > 5)
+  const md = feedback(rep)
+  assert.match(md, /Alignment hint: shift render by dx=-6px, dy=-18px/)
+  assert.throws(() => scan(ref, shifted, { alignSearch: 100 }), /alignSearch/)
+})
+test('ignoreBoxesFromDom maps visible DOM rects to reference space with padding and clamping', () => {
+  const dom: DomSnapshot = {
+    url: 'http://127.0.0.1:4180/',
+    viewport: [390, 845],
+    dpr: 1,
+    elements: {
+      '#clock': {
+        selector: '#clock',
+        box: [170, 40, 50, 26],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+      '#hidden': {
+        selector: '#hidden',
+        box: [0, 0, 100, 100],
+        visible: false,
+        overflowX: false,
+        overflowY: false,
+      },
+    },
+    audit: { status: 'pass', minTarget: 44, horizontalOverflow: false, issues: [] },
+  }
+  const boxes = ignoreBoxesFromDom(dom, ['#clock', '#hidden', '#missing'], [780, 1690], 2)
+  assert.equal(boxes.length, 1)
+  assert.deepEqual(boxes[0], [336, 76, 108, 60])
+})
+test('formatSuiteMarkdown renders scorecard table and --version prints package version', async () => {
+  const md = formatSuiteMarkdown({
+    status: 'fail',
+    total: 2,
+    passed: 1,
+    failed: 1,
+    durationMs: 420,
+    items: [
+      {
+        id: 'home',
+        viewport: [390, 845],
+        status: 'pass',
+        auditStatus: 'pass',
+        mean: 0.4,
+        peak: 2.1,
+      },
+      {
+        id: 'settings',
+        viewport: [390, 845],
+        status: 'fail',
+        auditStatus: 'pass',
+        mean: 11.2,
+        peak: 38.4,
+        alignmentHint: {
+          dx: 0,
+          dy: -32,
+          actualDx: 0,
+          actualDy: -20,
+          alignedMean: 4.1,
+          improvement: 7.1,
+        },
+        checksPassed: 1,
+        checksTotal: 2,
+      },
+    ],
+  })
+  assert.match(md, /# Visual QA Suite: fail/)
+  assert.match(
+    md,
+    /\| settings \| 390x845 \| pass \| 11.2% \| 38.4% \| dx=0, dy=-20 \(->4.1%\) \| - \| 1\/2 \| fail \|/,
+  )
+  const { stdout } = await runCli(process.execPath, ['dist/cli/index.js', '--version'])
+  assert.match(stdout.trim(), /^\d+\.\d+\.\d+$/)
+})
+test('analyzeComponents catches wrong small icons and mismatched border shapes missed by global mean', () => {
+  const W = 200,
+    H = 200
+  const make = (iconBlue: boolean) => {
+    const data = new Uint8ClampedArray(W * H * 4)
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = 4 * (y * W + x)
+        let r = 24,
+          g = 18,
+          b = 42
+        if (x >= 20 && x < 44 && y >= 20 && y < 44) {
+          if (iconBlue) {
+            r = 35
+            g = 120
+            b = 240
+          } else {
+            r = 250
+            g = 192
+            b = 42
+          }
+        }
+        data[i] = r
+        data[i + 1] = g
+        data[i + 2] = b
+        data[i + 3] = 255
+      }
+    return { width: W, height: H, data }
+  }
+  const ref = make(false),
+    bad = make(true)
+  const globalReport = scan(ref, bad, { shift: 1 })
+  assert.ok(globalReport.mean < 1.5, 'small wrong icon is diluted by global mean')
+  const dom: DomSnapshot = {
+    url: 'http://127.0.0.1:4180/',
+    viewport: [200, 200],
+    dpr: 1,
+    elements: {
+      '#icon': {
+        selector: '#icon',
+        box: [20, 20, 24, 24],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+    },
+    audit: { status: 'pass', minTarget: 44, horizontalOverflow: false, issues: [] },
+  }
+  const [comp] = analyzeComponents(ref, bad, dom, ['#icon'], 10, 1)
+  assert.equal(comp.status, 'fail')
+  assert.ok(comp.mean > 40)
+  assert.ok(comp.chroma > 40)
+  const [ok] = analyzeComponents(ref, ref, dom, ['#icon'], 10, 1)
+  assert.equal(ok.status, 'pass')
+  assert.equal(ok.mean, 0)
+  assert.equal(ok.edgeIou, 100)
 })

@@ -8,6 +8,7 @@ import type { Box, DomAuditIssue, DomRectInfo, DomSnapshot, Size } from '../core
 export interface CaptureOptions {
   dpr?: number
   waitMs?: number
+  timeoutMs?: number
   localStorage?: Record<string, string>
   clicks?: string[]
   overwrite?: boolean
@@ -88,7 +89,7 @@ export function resolveChromiumPath(): string | undefined {
   return newestPlaywrightBinary()
 }
 
-function validateUrl(address: string): URL {
+export function validateUrl(address: string): URL {
   const url = new URL(address)
   if (
     !['http:', 'https:'].includes(url.protocol) ||
@@ -100,7 +101,7 @@ function validateUrl(address: string): URL {
   return url
 }
 
-function validateViewport(width: number, height: number, dpr: number) {
+export function validateViewport(width: number, height: number, dpr: number) {
   if (
     ![width, height].every((v) => Number.isInteger(v) && v > 0 && v <= 16000) ||
     width * height * dpr * dpr > 16000000
@@ -109,7 +110,7 @@ function validateViewport(width: number, height: number, dpr: number) {
   if (!Number.isFinite(dpr) || dpr < 1 || dpr > 3) throw Error('dpr must be between 1 and 3')
 }
 
-async function captureWithBrowser(
+export async function captureWithBrowser(
   browser: Browser,
   url: URL,
   width: number,
@@ -120,10 +121,13 @@ async function captureWithBrowser(
 ): Promise<DomSnapshot | null> {
   const dpr = options.dpr ?? 1
   const waitMs = options.waitMs ?? 0
+  const timeoutMs = options.timeoutMs ?? 15000
   const minTarget = options.minTarget ?? 44
   validateViewport(width, height, dpr)
   if (!Number.isFinite(waitMs) || waitMs < 0 || waitMs > 30000)
     throw Error('waitMs must be between 0 and 30000')
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120000)
+    throw Error('timeoutMs must be between 1000 and 120000')
   if (!Number.isFinite(minTarget) || minTarget < 16 || minTarget > 128)
     throw Error('minTarget must be between 16 and 128')
 
@@ -133,25 +137,71 @@ async function captureWithBrowser(
     reducedMotion: 'reduce',
     serviceWorkers: 'block',
   })
+  const runtimeErrors: string[] = []
   try {
     const page = await context.newPage()
+    page.setDefaultTimeout(timeoutMs)
+    page.on('pageerror', (err) => {
+      if (runtimeErrors.length < 50) runtimeErrors.push('pageerror: ' + err.message)
+    })
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && runtimeErrors.length < 50)
+        runtimeErrors.push('console.error: ' + msg.text())
+    })
     if (options.localStorage && Object.keys(options.localStorage).length) {
       await page.addInitScript((entries: Record<string, string>) => {
         for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v)
       }, options.localStorage)
     }
-    const response = await page.goto(url.href, { waitUntil: 'load' })
-    if (!response?.ok() || new URL(page.url()).origin !== url.origin)
-      throw Error('Preview failed or redirected to a different origin')
-    for (const clickSel of options.clicks ?? []) {
-      const loc = page.locator(clickSel).first()
-      await loc.waitFor({ state: 'visible' })
-      await loc.click()
+    try {
+      const response = await page.goto(url.href, { waitUntil: 'load', timeout: timeoutMs })
+      if (!response?.ok() || new URL(page.url()).origin !== url.origin)
+        throw Error('Preview failed or redirected to a different origin')
+      for (const clickSel of options.clicks ?? []) {
+        const loc = page.locator(clickSel).first()
+        await loc.waitFor({ state: 'visible', timeout: timeoutMs })
+        await loc.click({ timeout: timeoutMs })
+      }
+      if (selector)
+        await page.locator(selector).first().waitFor({ state: 'visible', timeout: timeoutMs })
+    } catch (err) {
+      const base = err instanceof Error ? err.message : String(err)
+      const extras: string[] = []
+      if (selector && options.clicks?.includes(selector)) {
+        extras.push(
+          'Hint: ready-selector (' +
+            selector +
+            ') is waited for AFTER --click steps; if clicking hides it, pass a selector from the destination view.',
+        )
+      }
+      if (runtimeErrors.length) {
+        extras.push('Runtime errors:\n  - ' + runtimeErrors.slice(0, 5).join('\n  - '))
+      }
+      throw Error(extras.length ? base + '\n' + extras.join('\n') : base)
     }
-    if (selector) await page.locator(selector).first().waitFor({ state: 'visible' })
-    await page.evaluate(async () => {
-      await document.fonts.ready
-    })
+    await page.evaluate(
+      async (imgBudgetMs: number) => {
+        await document.fonts.ready
+        const imgs = Array.from(document.querySelectorAll('img')).filter((img) => {
+          const r = img.getBoundingClientRect()
+          return r.width > 0.5 && r.height > 0.5
+        })
+        await Promise.race([
+          Promise.all(
+            imgs.map((img) =>
+              img.complete
+                ? img.decode?.().catch(() => {})
+                : new Promise<void>((resolve) => {
+                    img.addEventListener('load', () => resolve(), { once: true })
+                    img.addEventListener('error', () => resolve(), { once: true })
+                  }),
+            ),
+          ),
+          new Promise<void>((resolve) => setTimeout(resolve, imgBudgetMs)),
+        ])
+      },
+      Math.min(timeoutMs, 3000),
+    )
     if (waitMs > 0) await page.waitForTimeout(waitMs)
     const png = await page.screenshot({ animations: 'disabled', caret: 'hide', fullPage: false })
     await writeFile(file, png, { flag: options.overwrite ? 'w' : 'wx' })
@@ -173,9 +223,26 @@ async function captureWithBrowser(
       }) => {
         const round1 = (n: number) => Math.round(n * 10) / 10
         const isVisible = (el: Element) => {
-          const cs = getComputedStyle(el)
-          if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)
-            return false
+          if (el.closest('[inert], [hidden], [aria-hidden="true"]')) return false
+          const checkVis = (
+            el as Element & {
+              checkVisibility?: (opts?: {
+                checkOpacity?: boolean
+                checkVisibilityCSS?: boolean
+              }) => boolean
+            }
+          ).checkVisibility
+          if (typeof checkVis === 'function') {
+            if (!checkVis.call(el, { checkOpacity: true, checkVisibilityCSS: true })) return false
+          } else {
+            let cur: Element | null = el
+            while (cur) {
+              const cs = getComputedStyle(cur)
+              if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)
+                return false
+              cur = cur.parentElement
+            }
+          }
           const r = el.getBoundingClientRect()
           return r.width > 0.5 && r.height > 0.5
         }
@@ -280,6 +347,19 @@ async function captureWithBrowser(
             })
           }
         }
+        for (const img of Array.from(document.querySelectorAll('img'))) {
+          if (!isVisible(img)) continue
+          if (img.complete && img.naturalWidth === 0) {
+            const r = img.getBoundingClientRect()
+            issues.push({
+              kind: 'broken-image',
+              selector: describeEl(img),
+              detail:
+                'image failed to decode (naturalWidth === 0): ' + (img.getAttribute('src') ?? ''),
+              box: [round1(r.x), round1(r.y), round1(r.width), round1(r.height)],
+            })
+          }
+        }
         const snap: DomSnapshot = {
           url: urlStr,
           viewport: vp,
@@ -302,6 +382,7 @@ async function captureWithBrowser(
         minT: minTarget,
       },
     )
+    if (runtimeErrors.length) snapshot.errors = runtimeErrors
     await writeFile(options.domOut, JSON.stringify(snapshot, null, 2) + '\n', {
       flag: options.overwrite ? 'w' : 'wx',
     })

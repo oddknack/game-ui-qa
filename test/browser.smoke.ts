@@ -9,6 +9,7 @@ import { chromium } from 'playwright'
 import { fixture } from '../src/core/fixture.js'
 import { capture, captureBatch, resolveChromiumPath } from '../src/cli/capture.js'
 import { decode, saveImage } from '../src/cli/images.js'
+import { runSuite } from '../src/cli/suite.js'
 
 test('offline viewer opens, detects a stretched ring and compares two local files', async (t) => {
   const dir = await fs.mkdtemp(path.join(tmpdir(), 'offline-'))
@@ -120,4 +121,97 @@ test('capture supports localStorage, DOM audit, pseudo-element boxes and multi-v
   )
   assert.equal(batch.length, 2)
   assert.deepEqual((await decode(batch[1].file)).width, 375)
+})
+test('capture ignores inert/opacity-0 ancestors, flags broken images, records console errors and supports suite manifests', async (t) => {
+  const server = createServer((req, res) => {
+    if (req.url === '/broken.png') {
+      res.statusCode = 404
+      res.end('not found')
+      return
+    }
+    res.setHeader('Content-Type', 'text/html')
+    if (req.url === '/clean') {
+      res.end(`<!doctype html><html><head><style>
+        body{margin:0;background:#181230;color:#fff}
+        #back{opacity:0;pointer-events:none}
+        #back button{width:16px;height:16px}
+        #go{width:120px;height:48px;background:#ffcd39;border:0}
+      </style></head><body>
+        <div id="back" inert><button id="ghostTiny">x</button></div>
+        <main id="panel"><button id="go">Play</button></main>
+      </body></html>`)
+      return
+    }
+    res.end(`<!doctype html><html><head><style>
+      body{margin:0;background:#181230}
+      #btn{width:48px;height:48px}
+      #badImg{width:64px;height:64px;display:block}
+    </style></head><body>
+      <button id="btn" onclick="this.hidden=true">Hide</button>
+      <img id="badImg" src="/broken.png" alt="broken" />
+      <script>console.error('synthetic console boom')</script>
+    </body></html>`)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    server.close()
+  })
+  const dir = await fs.mkdtemp(path.join(tmpdir(), 'suite-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const address = server.address()
+  assert.ok(address && typeof address !== 'string')
+  const baseUrl = 'http://127.0.0.1:' + address.port
+
+  // 1. Inert / opacity-0 tiny button must NOT cause false touch-target audit failure.
+  const cleanPng = path.join(dir, 'clean.png')
+  const cleanSnap = await capture(baseUrl + '/clean', 390, 600, cleanPng, '#go', {
+    domOut: path.join(dir, 'clean.dom.json'),
+  })
+  assert.ok(cleanSnap)
+  assert.equal(cleanSnap.audit.status, 'pass')
+  assert.deepEqual(cleanSnap.audit.issues, [])
+
+  // 2. Broken image and console.error are caught; click-hiding ready-selector emits helpful hint.
+  const badSnap = await capture(baseUrl + '/', 390, 600, path.join(dir, 'bad.png'), '#btn', {
+    domOut: path.join(dir, 'bad.dom.json'),
+  })
+  assert.ok(badSnap)
+  assert.ok(badSnap.audit.issues.some((i) => i.kind === 'broken-image' && i.selector === '#badImg'))
+  assert.ok(badSnap.errors?.some((e) => e.includes('synthetic console boom')))
+
+  await assert.rejects(
+    capture(baseUrl + '/', 390, 600, path.join(dir, 'hint.png'), '#btn', {
+      clicks: ['#btn'],
+      timeoutMs: 1200,
+    }),
+    /ready-selector.*AFTER --click/,
+  )
+
+  // 3. Multi-screen suite runs in one shared browser and writes summary.json & summary.md.
+  const manifestPath = path.join(dir, 'suite.json')
+  await fs.writeFile(
+    manifestPath,
+    JSON.stringify({
+      baseUrl,
+      viewport: [390, 600],
+      screens: [
+        { id: 'clean-match', url: '/clean', ready: '#go', reference: 'clean.png' },
+        { id: 'broken-page', url: '/', ready: '#btn' },
+      ],
+    }),
+  )
+  const suiteOut = path.join(dir, 'out')
+  const summary = await runSuite(manifestPath, suiteOut, { overwrite: true })
+  assert.equal(summary.total, 2)
+  assert.equal(summary.passed, 1)
+  assert.equal(summary.failed, 1)
+  assert.equal(summary.status, 'fail')
+  const passSummary = await runSuite(manifestPath, path.join(dir, 'only'), {
+    only: ['clean-match'],
+    overwrite: true,
+  })
+  assert.equal(passSummary.status, 'pass')
+  assert.equal(passSummary.items[0].mean, 0)
+  const md = await fs.readFile(path.join(dir, 'only', 'summary.md'), 'utf8')
+  assert.match(md, /\| clean-match \| 390x600 \| pass \| 0% \| 0% \| - \| - \| - \| pass \|/)
 })
