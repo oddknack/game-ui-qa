@@ -257,14 +257,37 @@ export function analyzeComponents(
     if (!entry || !entry.visible) continue
     const [ex, ey, ew, eh] = entry.box
     if (ew < 4 || eh < 4) continue
-    const rx0 = Math.max(0, Math.floor(ex * sxRef))
-    const ry0 = Math.max(0, Math.floor(ey * syRef))
-    const rw = Math.min(ref.width - rx0, Math.max(4, Math.round(ew * sxRef)))
-    const rh = Math.min(ref.height - ry0, Math.max(4, Math.round(eh * syRef)))
-    const ax0 = Math.max(0, Math.floor(ex * sxAct))
-    const ay0 = Math.max(0, Math.floor(ey * syAct))
-    const aw = Math.min(actual.width - ax0, Math.max(4, Math.round(ew * sxAct)))
-    const ah = Math.min(actual.height - ay0, Math.max(4, Math.round(eh * syAct)))
+    const rx0 = Math.max(0, Math.min(ref.width, Math.floor(ex * sxRef)))
+    const ry0 = Math.max(0, Math.min(ref.height, Math.floor(ey * syRef)))
+    const rx1 = Math.max(0, Math.min(ref.width, Math.ceil((ex + ew) * sxRef)))
+    const ry1 = Math.max(0, Math.min(ref.height, Math.ceil((ey + eh) * syRef)))
+    const rw = rx1 - rx0
+    const rh = ry1 - ry0
+    const ax0 = Math.max(0, Math.min(actual.width, Math.floor(ex * sxAct)))
+    const ay0 = Math.max(0, Math.min(actual.height, Math.floor(ey * syAct)))
+    const ax1 = Math.max(0, Math.min(actual.width, Math.ceil((ex + ew) * sxAct)))
+    const ay1 = Math.max(0, Math.min(actual.height, Math.ceil((ey + eh) * syAct)))
+    const aw = ax1 - ax0
+    const ah = ay1 - ay0
+    if (rw < 2 || rh < 2 || aw < 2 || ah < 2) {
+      findings.push({
+        selector: sel,
+        box: [rx0, ry0, Math.max(0, rw), Math.max(0, rh)],
+        actual: [
+          Math.round(ex * sxAct),
+          Math.round(ey * syAct),
+          Math.round(ew * sxAct),
+          Math.round(eh * syAct),
+        ],
+        mean: 100,
+        edgeIou: 0,
+        chroma: 100,
+        limit,
+        status: 'fail',
+        note: 'out-of-bounds',
+      })
+      continue
+    }
 
     let diffSum = 0,
       count = 0

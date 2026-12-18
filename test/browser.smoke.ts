@@ -130,6 +130,29 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
       return
     }
     res.setHeader('Content-Type', 'text/html')
+    if (req.url === '/scroll') {
+      res.end(`<!doctype html><html><head><style>
+        html,body{margin:0;height:100%;overflow:hidden;background:#181230}
+        #list{height:300px;width:360px;overflow-y:auto;padding:8px}
+        .item{display:block;width:320px;height:80px;margin-bottom:16px}
+      </style></head><body>
+        <div id="list">
+          <button class="item" id="i1">1</button>
+          <button class="item" id="i2">2</button>
+          <button class="item" id="i3">3</button>
+          <button class="item" id="i4">4</button>
+          <button class="item" id="i5">5</button>
+        </div>
+      </body></html>`)
+      return
+    }
+    if (req.url === '/clipped') {
+      res.end(`<!doctype html><html><head><style>
+        html,body{margin:0;height:100%;overflow:hidden;background:#181230}
+        #off{position:fixed;top:720px;left:20px;width:160px;height:48px}
+      </style></head><body><button id="off">Off</button></body></html>`)
+      return
+    }
     if (req.url === '/clean') {
       res.end(`<!doctype html><html><head><style>
         body{margin:0;background:#181230;color:#fff}
@@ -170,6 +193,33 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
   assert.ok(cleanSnap)
   assert.equal(cleanSnap.audit.status, 'pass')
   assert.deepEqual(cleanSnap.audit.issues, [])
+
+  // 1b. Off-fold buttons inside overflow-y:auto scroller pass audit, while truly clipped off-viewport buttons still fail.
+  const scrollSnap = await capture(
+    baseUrl + '/scroll',
+    390,
+    600,
+    path.join(dir, 'scroll.png'),
+    '#i1',
+    {
+      domOut: path.join(dir, 'scroll.dom.json'),
+    },
+  )
+  assert.ok(scrollSnap)
+  assert.equal(scrollSnap.audit.status, 'pass')
+  assert.deepEqual(scrollSnap.audit.issues, [])
+
+  const clippedSnap = await capture(
+    baseUrl + '/clipped',
+    390,
+    600,
+    path.join(dir, 'clipped.png'),
+    '#off',
+    { domOut: path.join(dir, 'clipped.dom.json') },
+  )
+  assert.ok(clippedSnap)
+  assert.equal(clippedSnap.audit.status, 'fail')
+  assert.ok(clippedSnap.audit.issues.some((i) => i.kind === 'clipped' && i.selector === '#off'))
 
   // 2. Broken image and console.error are caught; click-hiding ready-selector emits helpful hint.
   const badSnap = await capture(baseUrl + '/', 390, 600, path.join(dir, 'bad.png'), '#btn', {
@@ -214,4 +264,7 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
   assert.equal(passSummary.items[0].mean, 0)
   const md = await fs.readFile(path.join(dir, 'only', 'summary.md'), 'utf8')
   assert.match(md, /\| clean-match \| 390x600 \| pass \| 0% \| 0% \| - \| - \| - \| pass \|/)
+  const galleryHtml = await fs.readFile(path.join(dir, 'only', 'gallery.html'), 'utf8')
+  assert.match(galleryHtml, /Game UI QA Suite · PASS/)
+  assert.match(galleryHtml, /clean-match\/triptych\.png/)
 })

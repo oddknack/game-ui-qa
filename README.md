@@ -40,13 +40,13 @@ pnpm qa scan reference.png render.png report-001
 pnpm qa check rules.json render.png
 ```
 
-| Command   | Result                                                                                                                               |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `scan`    | Whole-frame or masked (`--roi`/`--ignore`/`--ignore-selectors`/`--shift`/`--align-search`) error, heatmap, triptych, JSON & Markdown |
-| `check`   | Saved circle, concentric, region pixel or aspect checks with optional DOM selector binding and overlay PNG                           |
-| `capture` | Isolated Chromium screenshot(s) (`--storage`, `--click`, `--timeout-ms`, `--dpr`, `--viewports`, `--audit` + broken-image detection) |
-| `suite`   | Single-browser multi-screen QA runner driven by a JSON manifest, outputting `summary.json`, `summary.md`, triptychs and overlays     |
-| `loop`    | Fresh render, independent scoring, round-to-round delta, optional repair command and final verification                              |
+| Command   | Result                                                                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `scan`    | Whole-frame or masked (`--roi`/`--ignore`/`--ignore-selectors`/`--shift`/`--align-search`) error, heatmap, triptych, JSON & Markdown                         |
+| `check`   | Saved circle, concentric, region pixel or aspect checks with optional DOM selector binding and overlay PNG                                                   |
+| `capture` | Isolated Chromium screenshot(s) (`--storage`, `--click`, `--timeout-ms`, `--dpr`, `--viewports`, `--audit` + broken-image detection)                         |
+| `suite`   | Single-browser multi-screen QA runner driven by a JSON manifest, outputting `summary.json`, `summary.md`, interactive `gallery.html`, triptychs and overlays |
+| `loop`    | Fresh render, independent scoring, round-to-round delta, optional repair command and final verification                                                      |
 
 Exit codes are **0** for success, **1** for a mismatch or unresolved review, and **2** for an operational error. Add `--strict` to `scan` to require equal dimensions and zero visible pixel differences. See [measurement details](docs/reference.md) for defaults and limitations.
 

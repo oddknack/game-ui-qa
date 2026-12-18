@@ -62,6 +62,7 @@ export interface ComponentFinding {
   chroma: number
   limit: number
   status: 'pass' | 'fail'
+  note?: string
 }
 export interface AlignmentHint {
   dx: number
@@ -174,6 +175,7 @@ export interface SuiteItemResult {
   viewport: Size
   status: 'pass' | 'fail' | 'error'
   renderFile?: string
+  triptychFile?: string
   domFile?: string
   reportDir?: string
   auditStatus?: 'pass' | 'fail'
@@ -195,5 +197,6 @@ export interface SuiteSummary {
   passed: number
   failed: number
   durationMs: number
+  galleryFile?: string
   items: SuiteItemResult[]
 }

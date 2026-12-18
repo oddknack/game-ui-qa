@@ -103,7 +103,9 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
       lines.push(
         '- Component ' +
           c.selector +
-          ' fail: mean ' +
+          ' fail' +
+          (c.note ? ' (' + c.note + ')' : '') +
+          ': mean ' +
           c.mean +
           '% (limit ' +
           c.limit +
