@@ -1,7 +1,12 @@
 import type { DomSnapshot, Options, Report } from '../core/types.js'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { analyze, resolvePlanSelectors } from '../core/regions.js'
+import {
+  analyze,
+  analyzeComponents,
+  ignoreBoxesFromDom,
+  resolvePlanSelectors,
+} from '../core/regions.js'
 import { scan } from '../core/scan.js'
 import { buildTriptych, renderCirclesOverlay } from '../core/overlay.js'
 import { decode, saveImage } from './images.js'
@@ -44,6 +49,27 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
     if (r.masked) notes.push(r.masked + ' masked px')
     lines.push('Scan mask: ' + notes.join(', ') + '.')
   }
+  if (r.alignmentHint) {
+    const h = r.alignmentHint
+    const fmt = (n: number) => (n > 0 ? '+' + n : String(n))
+    lines.push(
+      'Alignment hint: shift render by dx=' +
+        fmt(h.actualDx) +
+        'px, dy=' +
+        fmt(h.actualDy) +
+        'px (reference dx=' +
+        fmt(h.dx) +
+        'px, dy=' +
+        fmt(h.dy) +
+        'px) to reduce mean from ' +
+        r.mean +
+        '% to ' +
+        h.alignedMean +
+        '% (-' +
+        h.improvement +
+        ' pts).',
+    )
+  }
   if (r.exactSize && !r.dimensionsMatch) lines.push('Match the reference dimensions.')
   if (r.aspect > r.limits.aspect)
     lines.push('Check viewport, crop, and nonuniform scaling of parent layers.')
@@ -72,6 +98,24 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
           extra,
       )
     }
+  for (const c of r.components || [])
+    if (c.status !== 'pass') {
+      lines.push(
+        '- Component ' +
+          c.selector +
+          ' fail: mean ' +
+          c.mean +
+          '% (limit ' +
+          c.limit +
+          '%), edgeIoU ' +
+          c.edgeIou +
+          '%, chroma ' +
+          c.chroma +
+          '% box [' +
+          c.actual.join(',') +
+          ']',
+      )
+    }
   return lines.join('\n') + '\n'
 }
 export async function inspect(
@@ -81,15 +125,34 @@ export async function inspect(
   options: Options = {},
   dom?: DomSnapshot,
   prev?: Pick<Report, 'mean' | 'peak' | 'aspect'>,
+  ignoreSelectors?: string[],
+  ignorePad = 2,
+  componentSelectors?: string[],
+  componentLimit = 12,
 ) {
   const a = await decode(target),
     b = await decode(actual)
+  const domIgnores = ignoreBoxesFromDom(dom, ignoreSelectors, [a.width, a.height], ignorePad)
+  const scanOptions: Options = domIgnores.length
+    ? { ...options, ignore: [...(options.ignore ?? []), ...domIgnores] }
+    : options
   const data = new Uint8ClampedArray(a.width * a.height * 4)
-  const r = scan(a, b, options, data)
+  const r = scan(a, b, scanOptions, data)
   if (options.rules) {
     const resolved = resolvePlanSelectors(options.rules, [b.width, b.height], dom)
     r.checks = analyze(a, b, resolved)
     if (r.checks.some((c) => c.status !== 'pass')) r.status = 'fail'
+  }
+  if (componentSelectors?.length && dom) {
+    r.components = analyzeComponents(
+      a,
+      b,
+      dom,
+      componentSelectors,
+      componentLimit,
+      options.shift ?? 1,
+    )
+    if (r.components.some((c) => c.status !== 'pass')) r.status = 'fail'
   }
   const heatmap = { ...a, data }
   await saveImage(path.join(out, 'heatmap.png'), heatmap)

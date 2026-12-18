@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { inspect, feedback } from './report.js'
 import { analyze, resolvePlanSelectors } from '../core/regions.js'
 import { STRICT } from '../core/scan.js'
@@ -8,19 +10,38 @@ import type { Box, DomSnapshot, Options, Size } from '../core/types.js'
 import { decode, saveImage } from './images.js'
 import { loop } from './loop.js'
 import { capture, captureBatch, type CaptureOptions } from './capture.js'
+import { formatSuiteMarkdown, runSuite } from './suite.js'
 
 const help = `game-ui-qa
   scan <reference> <render> <directory> [--strict | options.json]
-       [--roi x,y,w,h] [--ignore x,y,w,h] [--shift 0..2] [--dom dom.json] [--overwrite]
+       [--roi x,y,w,h] [--ignore x,y,w,h] [--ignore-selectors s1,s2] [--ignore-pad px]
+       [--check-selectors s1,s2] [--component-limit pct]
+       [--shift 0..2] [--align-search 0..64] [--dom dom.json] [--overwrite]
   check <rules.json> <render> [reference] [--dom dom.json] [--overlay out.png]
   capture <local-url> <width> <height> <out.png> [ready-selector]
-          [--storage json-or-file] [--click selector] [--wait-ms n] [--dpr 1..3]
+          [--storage json-or-file] [--click selector] [--wait-ms n] [--timeout-ms n] [--dpr 1..3]
           [--dom-out file.json] [--selectors s1,s2] [--min-target px] [--audit] [--overwrite]
   capture <local-url> --viewports w1xh1,w2xh2 --out-dir <dir> [--ready selector] [capture flags]
+  suite <manifest.json> <out-dir> [--only id1,id2] [--overwrite]
   loop <trusted-job.json>
+  --version | -v
 
 Exit codes: 0 passed, 1 mismatch or review, 2 invalid input or execution error.
+Note: ready-selector is waited for AFTER any --click steps.
 Loop jobs can execute local programs. Inspect each job before running it.`
+
+async function readVersion(): Promise<string> {
+  const here = path.dirname(fileURLToPath(import.meta.url))
+  for (const rel of ['../../package.json', '../../../package.json']) {
+    try {
+      const pkg = JSON.parse(await fs.readFile(path.resolve(here, rel), 'utf8'))
+      if (pkg?.name === 'game-ui-qa' && typeof pkg.version === 'string') return pkg.version
+    } catch {
+      // Try next relative package.json path.
+    }
+  }
+  return '0.0.0'
+}
 
 function parseBox(raw: string, flag: string): Box {
   const nums = raw.split(',').map((s) => Number(s.trim()))
@@ -76,10 +97,24 @@ async function main([action, ...args]: string[]) {
     console.log(help)
     return 0
   }
+  if (action === '--version' || action === '-v') {
+    console.log(await readVersion())
+    return 0
+  }
   if (action === 'scan') {
     const { pos, values, bools } = splitFlags(
       args,
-      new Set(['--roi', '--ignore', '--shift', '--dom']),
+      new Set([
+        '--roi',
+        '--ignore',
+        '--ignore-selectors',
+        '--ignore-pad',
+        '--check-selectors',
+        '--component-limit',
+        '--shift',
+        '--align-search',
+        '--dom',
+      ]),
       new Set(['--strict', '--overwrite']),
     )
     if (pos.length < 3 || pos.length > 4) throw Error(help)
@@ -97,12 +132,41 @@ async function main([action, ...args]: string[]) {
       options.ignore = [...(options.ignore ?? []), ...ignores.map((s) => parseBox(s, '--ignore'))]
     const shifts = values.get('--shift')
     if (shifts?.length) options.shift = Number(shifts[shifts.length - 1])
+    const alignSearches = values.get('--align-search')
+    if (alignSearches?.length) options.alignSearch = Number(alignSearches[alignSearches.length - 1])
+    const ignoreSelectors = values
+      .get('--ignore-selectors')
+      ?.flatMap((s) => s.split(','))
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const ignorePad = values.has('--ignore-pad') ? Number(values.get('--ignore-pad')!.at(-1)) : 2
+    const checkSelectors = values
+      .get('--check-selectors')
+      ?.flatMap((s) => s.split(','))
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const componentLimit = values.has('--component-limit')
+      ? Number(values.get('--component-limit')!.at(-1))
+      : 12
     const domFile = values.get('--dom')?.at(-1)
     const dom: DomSnapshot | undefined = domFile
       ? JSON.parse(await fs.readFile(domFile, 'utf8'))
       : undefined
+    if ((ignoreSelectors?.length || checkSelectors?.length) && !dom)
+      throw Error('--ignore-selectors and --check-selectors require --dom <dom.json>')
     await fs.mkdir(outDir, { recursive: bools.has('--overwrite') })
-    const r = await inspect(refPath, actualPath, outDir, options, dom)
+    const r = await inspect(
+      refPath,
+      actualPath,
+      outDir,
+      options,
+      dom,
+      undefined,
+      ignoreSelectors,
+      ignorePad,
+      checkSelectors,
+      componentLimit,
+    )
     console.log(feedback(r))
     return r.status === 'pass' ? 0 : 1
   }
@@ -134,6 +198,7 @@ async function main([action, ...args]: string[]) {
         '--local-storage',
         '--click',
         '--wait-ms',
+        '--timeout-ms',
         '--dpr',
         '--dom-out',
         '--selectors',
@@ -149,6 +214,9 @@ async function main([action, ...args]: string[]) {
       overwrite: bools.has('--overwrite'),
       clicks: values.get('--click'),
       waitMs: values.has('--wait-ms') ? Number(values.get('--wait-ms')!.at(-1)) : undefined,
+      timeoutMs: values.has('--timeout-ms')
+        ? Number(values.get('--timeout-ms')!.at(-1))
+        : undefined,
       dpr: values.has('--dpr') ? Number(values.get('--dpr')!.at(-1)) : undefined,
       domOut: values.get('--dom-out')?.at(-1),
       selectors: values
@@ -205,6 +273,22 @@ async function main([action, ...args]: string[]) {
       return snap.audit.status === 'pass' ? 0 : 1
     }
     return 0
+  }
+  if (action === 'suite') {
+    const { pos, values, bools } = splitFlags(args, new Set(['--only']), new Set(['--overwrite']))
+    if (pos.length !== 2) throw Error(help)
+    const [manifestPath, outDir] = pos
+    const only = values
+      .get('--only')
+      ?.flatMap((s) => s.split(','))
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const summary = await runSuite(manifestPath, outDir, {
+      only,
+      overwrite: bools.has('--overwrite'),
+    })
+    console.log(formatSuiteMarkdown(summary))
+    return summary.status === 'pass' ? 0 : 1
   }
   if (action === 'loop' && args.length === 1) {
     const result = await loop(args[0])
