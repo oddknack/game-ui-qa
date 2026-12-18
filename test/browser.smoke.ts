@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
-import { fixture } from '../dist/core/fixture.js'
-import { capture } from '../dist/cli/capture.js'
-import { decode, saveImage } from '../dist/cli/images.js'
+import { fixture } from '../src/core/fixture.js'
+import { capture } from '../src/cli/capture.js'
+import { decode, saveImage } from '../src/cli/images.js'
 
 test('offline viewer opens, detects a stretched ring and compares two local files', async (t) => {
   const dir = await fs.mkdtemp(path.join(tmpdir(), 'offline-'))
@@ -17,7 +17,7 @@ test('offline viewer opens, detects a stretched ring and compares two local file
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1400, height: 960 } })
   page.setDefaultTimeout(5000)
-  const errors = []
+  const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('request', (req) => {
     if (req.url().startsWith('http')) errors.push('Unexpected network request')
@@ -48,11 +48,15 @@ test('capture waits for ready selector and refuses to overwrite', async (t) => {
     res.setHeader('Content-Type', 'text/html')
     res.end('<main id="ready">Local render</main>')
   })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  t.after(() => server.close())
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    server.close()
+  })
   const dir = await fs.mkdtemp(path.join(tmpdir(), 'web-'))
   t.after(() => fs.rm(dir, { recursive: true, force: true }))
-  const url = 'http://127.0.0.1:' + server.address().port
+  const address = server.address()
+  assert.ok(address && typeof address !== 'string')
+  const url = 'http://127.0.0.1:' + address.port
   const output = path.join(dir, 'capture.png')
   await capture(url, 390, 844, output, '#ready')
   const img = await decode(output)
