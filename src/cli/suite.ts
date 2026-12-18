@@ -4,6 +4,7 @@ import path from 'node:path'
 import type {
   Options,
   Plan,
+  ScreenLayout,
   Size,
   SuiteItemResult,
   SuiteManifest,
@@ -12,6 +13,7 @@ import type {
 } from '../core/types.js'
 import { analyze, resolvePlanSelectors } from '../core/regions.js'
 import { renderCirclesOverlay } from '../core/overlay.js'
+import { validateLayout, validateLayoutSchema } from '../core/layout.js'
 import {
   captureWithBrowser,
   resolveChromiumPath,
@@ -51,10 +53,15 @@ function resolveViewports(screen: SuiteScreen, fallback?: Size): Size[] {
   return list
 }
 
-function collectSelectors(screen: SuiteScreen, plan?: Plan): string[] | undefined {
+function collectSelectors(
+  screen: SuiteScreen,
+  plan?: Plan,
+  layout?: ScreenLayout,
+): string[] | undefined {
   const set = new Set<string>(screen.selectors ?? [])
   for (const s of screen.ignoreSelectors ?? []) set.add(s)
   for (const s of screen.componentSelectors ?? []) set.add(s)
+  for (const el of layout?.elements ?? []) set.add(el.selector)
   for (const check of plan?.checks ?? []) {
     if (check.selector) set.add(check.selector)
     if (check.innerSelector) set.add(check.innerSelector)
@@ -145,7 +152,19 @@ export async function runSuite(
         typeof screen.rules === 'string'
           ? JSON.parse(await fs.readFile(path.resolve(manifestDir, screen.rules), 'utf8'))
           : screen.rules
-      const selectors = collectSelectors(screen, plan)
+      const layout: ScreenLayout | undefined =
+        typeof screen.layout === 'string'
+          ? validateLayoutSchema(
+              JSON.parse(await fs.readFile(path.resolve(manifestDir, screen.layout), 'utf8')),
+            )
+          : screen.layout
+            ? validateLayoutSchema(screen.layout)
+            : undefined
+      const selectors = collectSelectors(screen, plan, layout)
+      const layoutSingleRows = (layout?.elements ?? [])
+        .filter((e) => e.singleRow)
+        .map((e) => e.selector)
+      const singleRowSelectors = [...(screen.singleRowSelectors ?? []), ...layoutSingleRows]
       const doAudit = screen.audit !== false
       const refPath = screen.reference ? path.resolve(manifestDir, screen.reference) : undefined
 
@@ -181,11 +200,21 @@ export async function runSuite(
               domOut: domFile,
               selectors,
               minTarget: screen.minTarget ?? manifest.minTarget,
+              auditBackdrop: screen.auditBackdrop ?? manifest.auditBackdrop ?? Boolean(refPath),
+              checkPress: screen.checkPress ?? manifest.checkPress ?? doAudit,
+              pressSelectors: screen.pressSelectors,
+              maxPressShift: screen.maxPressShift ?? manifest.maxPressShift,
+              singleRowSelectors: singleRowSelectors.length ? singleRowSelectors : undefined,
             },
           )
           if (dom) {
             item.auditStatus = dom.audit.status
             item.auditIssues = dom.audit.issues.length
+            if (dom.audit.issues.length) {
+              item.auditSummary = dom.audit.issues
+                .slice(0, 6)
+                .map((i) => `${i.kind}@${i.selector}: ${i.detail}`)
+            }
             item.runtimeErrors = dom.errors?.length ?? 0
             if (doAudit && dom.audit.status === 'fail') item.status = 'fail'
           }
@@ -209,6 +238,7 @@ export async function runSuite(
               screen.ignorePad ?? 2,
               screen.componentSelectors,
               screen.componentLimit ?? 12,
+              layout,
             )
             item.mean = report.mean
             item.peak = report.peak
@@ -223,7 +253,21 @@ export async function runSuite(
               item.componentsTotal = report.components.length
               item.componentsPassed = report.components.filter((c) => c.status === 'pass').length
             }
+            if (report.layout?.length) {
+              item.layoutTotal = report.layout.length
+              item.layoutPassed = report.layout.filter((lf) => lf.status === 'pass').length
+              item.layoutOverlayFile = path.join(itemDir, 'layout-overlay.png')
+            }
             if (report.status !== 'pass') item.status = 'fail'
+          } else if (layout && dom) {
+            const lf = validateLayout(layout, dom)
+            await fs.writeFile(
+              path.join(itemDir, 'layout-report.json'),
+              JSON.stringify(lf, null, 2) + '\n',
+            )
+            item.layoutTotal = lf.length
+            item.layoutPassed = lf.filter((x) => x.status === 'pass').length
+            if (lf.some((x) => x.status !== 'pass')) item.status = 'fail'
           } else if (plan) {
             const actualImg = await decode(renderFile)
             const resolved = resolvePlanSelectors(

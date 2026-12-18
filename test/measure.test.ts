@@ -11,6 +11,8 @@ import {
   resolvePlanSelectors,
 } from '../src/core/regions.js'
 import { buildTriptych, renderCirclesOverlay } from '../src/core/overlay.js'
+import { backdropFindingsToIssues, detectBakedTextLeaks } from '../src/core/backdrop.js'
+import { buildLayoutFromDom, renderLayoutOverlay, validateLayout } from '../src/core/layout.js'
 import { fixture, samplePlan } from '../src/core/fixture.js'
 import { feedback } from '../src/cli/report.js'
 import { formatSuiteGalleryHtml } from '../src/cli/gallery.js'
@@ -497,4 +499,97 @@ test('formatSuiteGalleryHtml emits escaped offline HTML gallery with filters and
   assert.match(html, /bad&lt;tag&gt;/)
   assert.ok(!html.includes('boom <script>'))
   assert.match(html, /data-filter="fail"/)
+})
+test('detectBakedTextLeaks ignores smooth gradients and flags sharp baked letter strokes', () => {
+  const W = 240,
+    H = 120
+  const data = new Uint8Array(W * H * 4)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4
+      data[i] = Math.round(60 + (y / H) * 40)
+      data[i + 1] = Math.round(28 + (x / W) * 16)
+      data[i + 2] = 48
+      data[i + 3] = 255
+    }
+  }
+  for (let y = 74; y <= 96; y++) {
+    for (let x = 30; x <= 190; x++) {
+      const stripe = (x - 30) % 10
+      const i = (y * W + x) * 4
+      if (stripe < 3) {
+        data[i] = 255
+        data[i + 1] = 240
+        data[i + 2] = 190
+      } else if (stripe < 5) {
+        data[i] = 18
+        data[i + 1] = 8
+        data[i + 2] = 12
+      }
+    }
+  }
+  const raster = { width: W, height: H, data }
+  const leaks = detectBakedTextLeaks(
+    raster,
+    [
+      { selector: '#cleanSlot', text: 'Clean Title', box: [20, 14, 180, 34] },
+      { selector: '#leakedSlot', text: 'Overlapping Copy', box: [20, 68, 180, 34] },
+    ],
+    1,
+  )
+  assert.equal(leaks.length, 1)
+  assert.equal(leaks[0].selector, '#leakedSlot')
+  assert.ok(leaks[0].sharpFraction >= 0.065)
+  assert.ok(leaks[0].medianCrossings >= 6)
+  const issues = backdropFindingsToIssues(leaks)
+  assert.equal(issues[0].kind, 'baked-text-leak')
+})
+test('buildLayoutFromDom, validateLayout, and renderLayoutOverlay enforce design-space geometry contracts', () => {
+  const dom: DomSnapshot = {
+    url: 'http://127.0.0.1:4180/',
+    viewport: [390, 845],
+    dpr: 2,
+    elements: {
+      '#cta': {
+        selector: '#cta',
+        box: [15, 650, 360, 72],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+      '#pill': {
+        selector: '#pill',
+        box: [290, 22, 90, 39],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+    },
+    audit: { status: 'pass', minTarget: 44, horizontalOverflow: false, issues: [] },
+  }
+  const layout = buildLayoutFromDom('sample', [640, 1387], dom, { tolerancePx: 4 })
+  assert.equal(layout.elements.length, 2)
+  const exact = validateLayout(layout, dom)
+  assert.ok(exact.every((f) => f.status === 'pass' && f.maxError <= 1))
+
+  // Shift #cta down by 12 design px -> must fail with drift note
+  const shiftedDom: DomSnapshot = {
+    ...dom,
+    elements: {
+      ...dom.elements,
+      '#cta': { ...dom.elements['#cta'], box: [15, 658, 360, 72] },
+    },
+  }
+  const drifted = validateLayout(layout, shiftedDom)
+  const ctaFinding = drifted.find((f) => f.selector === '#cta')
+  assert.ok(ctaFinding && ctaFinding.status === 'fail' && ctaFinding.maxError > 10)
+  assert.match(ctaFinding.note ?? '', /drift/)
+
+  const baseImg = fixture(false)
+  const overlay = renderLayoutOverlay(
+    baseImg,
+    { ...layout, designSize: [baseImg.width, baseImg.height] },
+    drifted,
+  )
+  assert.deepEqual([overlay.width, overlay.height], [baseImg.width, baseImg.height])
 })

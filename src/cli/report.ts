@@ -1,4 +1,4 @@
-import type { DomSnapshot, Options, Report } from '../core/types.js'
+import type { DomSnapshot, Options, Report, ScreenLayout } from '../core/types.js'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -9,6 +9,7 @@ import {
 } from '../core/regions.js'
 import { scan } from '../core/scan.js'
 import { buildTriptych, renderCirclesOverlay } from '../core/overlay.js'
+import { renderLayoutOverlay, validateLayout } from '../core/layout.js'
 import { decode, saveImage } from './images.js'
 
 export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspect'>) {
@@ -118,6 +119,24 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
           ']',
       )
     }
+  for (const lf of r.layout || [])
+    if (lf.status !== 'pass') {
+      lines.push(
+        '- Layout ' +
+          lf.id +
+          ' (' +
+          lf.selector +
+          ') fail: ' +
+          (lf.note ?? 'drift') +
+          ' expected [' +
+          lf.expected.join(',') +
+          ']' +
+          (lf.actual ? ' actual [' + lf.actual.join(',') + ']' : '') +
+          ' (tol ' +
+          lf.tolerance +
+          'px)',
+      )
+    }
   return lines.join('\n') + '\n'
 }
 export async function inspect(
@@ -131,6 +150,7 @@ export async function inspect(
   ignorePad = 2,
   componentSelectors?: string[],
   componentLimit = 12,
+  layout?: ScreenLayout,
 ) {
   const a = await decode(target),
     b = await decode(actual)
@@ -155,6 +175,11 @@ export async function inspect(
       options.shift ?? 1,
     )
     if (r.components.some((c) => c.status !== 'pass')) r.status = 'fail'
+  }
+  if (layout && dom) {
+    r.layout = validateLayout(layout, dom)
+    if (r.layout.some((lf) => lf.status !== 'pass')) r.status = 'fail'
+    await saveImage(path.join(out, 'layout-overlay.png'), renderLayoutOverlay(a, layout, r.layout))
   }
   const heatmap = { ...a, data }
   await saveImage(path.join(out, 'heatmap.png'), heatmap)

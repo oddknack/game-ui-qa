@@ -44,6 +44,11 @@ export function formatSuiteGalleryHtml(summary: SuiteSummary, outDir: string): s
           `<span class="chip">Rules: <b>${it.checksPassed ?? 0}/${it.checksTotal}</b></span>`,
         )
       }
+      if (it.layoutTotal !== undefined) {
+        metrics.push(
+          `<span class="chip">Layout: <b>${it.layoutPassed ?? 0}/${it.layoutTotal}</b></span>`,
+        )
+      }
       if (it.alignmentHint) {
         const h = it.alignmentHint
         metrics.push(
@@ -52,7 +57,9 @@ export function formatSuiteGalleryHtml(summary: SuiteSummary, outDir: string): s
       }
       const errHtml = it.error
         ? `<p class="err">${escapeHtml(it.error.split('\n')[0] ?? it.error)}</p>`
-        : ''
+        : it.auditSummary?.length
+          ? `<ul class="issues">${it.auditSummary.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>`
+          : ''
       const mediaHtml = imgHref
         ? `<a class="media" href="${escapeHtml(imgHref)}" target="_blank" rel="noopener"><img loading="lazy" src="${escapeHtml(imgHref)}" alt="${escapeHtml(it.id)}" /></a>`
         : ''
@@ -60,12 +67,17 @@ export function formatSuiteGalleryHtml(summary: SuiteSummary, outDir: string): s
         renderHref && renderHref !== imgHref
           ? `<a class="raw-link" href="${escapeHtml(renderHref)}" target="_blank" rel="noopener">Render</a>`
           : ''
+      const layoutHref = relHref(outDir, it.layoutOverlayFile)
+      const layoutLink = layoutHref
+        ? `<a class="raw-link" href="${escapeHtml(layoutHref)}" target="_blank" rel="noopener">Layout</a>`
+        : ''
       return `<article class="card ${statusClass}" data-status="${escapeHtml(it.status)}">
   <header class="card-head">
     <div class="title-wrap">
       <h2>${escapeHtml(it.id)}</h2>
       <span class="vp">${escapeHtml(it.viewport.join('x'))}</span>
       ${rawLink}
+      ${layoutLink}
     </div>
     <span class="badge ${statusClass}">${escapeHtml(it.status.toUpperCase())}</span>
   </header>
@@ -107,6 +119,8 @@ export function formatSuiteGalleryHtml(summary: SuiteSummary, outDir: string): s
   .chip { background: #101420; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; font-size: 12px; color: var(--muted); }
   .chip b { color: var(--fg); }
   .err { margin: 0; padding: 6px 8px; border-radius: 6px; background: rgba(239, 68, 68, 0.14); color: #fecaca; font-size: 12px; }
+  .issues { margin: 0; padding: 6px 10px 6px 24px; border-radius: 6px; background: rgba(245, 158, 11, 0.12); color: #fde68a; font-size: 12px; }
+  .issues li { margin: 2px 0; }
   .media { display: block; border-radius: 8px; overflow: hidden; background: #090b12; border: 1px solid var(--line); }
   .media img { display: block; width: 100%; height: auto; max-height: 460px; object-fit: contain; }
   .card.is-hidden { display: none; }

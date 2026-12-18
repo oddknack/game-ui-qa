@@ -4,6 +4,12 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { Box, DomAuditIssue, DomRectInfo, DomSnapshot, Size } from '../core/types.js'
+import {
+  backdropFindingsToIssues,
+  detectBakedTextLeaks,
+  type TextSlotSample,
+} from '../core/backdrop.js'
+import { decodeBuffer } from './images.js'
 
 export interface CaptureOptions {
   dpr?: number
@@ -15,6 +21,11 @@ export interface CaptureOptions {
   domOut?: string
   selectors?: string[]
   minTarget?: number
+  auditBackdrop?: boolean
+  checkPress?: boolean
+  pressSelectors?: string[]
+  maxPressShift?: number
+  singleRowSelectors?: string[]
 }
 
 export interface BatchCaptureItem {
@@ -138,6 +149,7 @@ export async function captureWithBrowser(
     serviceWorkers: 'block',
   })
   const runtimeErrors: string[] = []
+  const brokenAssets: { url: string; detail: string }[] = []
   try {
     const page = await context.newPage()
     page.setDefaultTimeout(timeoutMs)
@@ -147,6 +159,26 @@ export async function captureWithBrowser(
     page.on('console', (msg) => {
       if (msg.type() === 'error' && runtimeErrors.length < 50)
         runtimeErrors.push('console.error: ' + msg.text())
+    })
+    page.on('response', (res) => {
+      if (res.status() < 400 || brokenAssets.length >= 30) return
+      const rtype = res.request().resourceType()
+      if (['image', 'font', 'stylesheet'].includes(rtype)) {
+        brokenAssets.push({
+          url: res.url(),
+          detail: `${rtype} returned HTTP ${res.status()}: ${res.url()}`,
+        })
+      }
+    })
+    page.on('requestfailed', (req) => {
+      if (brokenAssets.length >= 30) return
+      const rtype = req.resourceType()
+      if (['image', 'font', 'stylesheet'].includes(rtype)) {
+        brokenAssets.push({
+          url: req.url(),
+          detail: `${rtype} request failed (${req.failure()?.errorText ?? 'unknown'}): ${req.url()}`,
+        })
+      }
     })
     if (options.localStorage && Object.keys(options.localStorage).length) {
       await page.addInitScript((entries: Record<string, string>) => {
@@ -207,19 +239,21 @@ export async function captureWithBrowser(
     await writeFile(file, png, { flag: options.overwrite ? 'w' : 'wx' })
 
     if (!options.domOut) return null
-    const snapshot = await page.evaluate(
+    const evalOut = await page.evaluate(
       ({
         urlStr,
         vp,
         scale,
         selectors,
         minT,
+        singleRowSels,
       }: {
         urlStr: string
         vp: Size
         scale: number
         selectors: string[]
         minT: number
+        singleRowSels: string[]
       }) => {
         const round1 = (n: number) => Math.round(n * 10) / 10
         const isVisible = (el: Element) => {
@@ -330,50 +364,232 @@ export async function captureWithBrowser(
           }
           return false
         }
+        const getTextUnionRect = (root: Element): DOMRect | null => {
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+          let minL = Infinity,
+            minT = Infinity,
+            maxR = -Infinity,
+            maxB = -Infinity
+          let node: Node | null = walker.nextNode()
+          while (node) {
+            const txt = node.textContent ?? ''
+            if (txt.trim().length > 0 && node.parentElement && isVisible(node.parentElement)) {
+              const pcs = getComputedStyle(node.parentElement)
+              if (
+                parseFloat(pcs.fontSize) > 1 &&
+                pcs.color !== 'rgba(0, 0, 0, 0)' &&
+                pcs.clipPath !== 'inset(50%)'
+              ) {
+                const range = document.createRange()
+                range.selectNodeContents(node)
+                for (const rect of Array.from(range.getClientRects())) {
+                  if (rect.width < 0.5 || rect.height < 0.5) continue
+                  if (rect.left < minL) minL = rect.left
+                  if (rect.top < minT) minT = rect.top
+                  if (rect.right > maxR) maxR = rect.right
+                  if (rect.bottom > maxB) maxB = rect.bottom
+                }
+              }
+            }
+            node = walker.nextNode()
+          }
+          if (!Number.isFinite(minL)) return null
+          return new DOMRect(minL, minT, maxR - minL, maxB - minT)
+        }
+
+        // 1. Touch target, viewport clip, and duplicate-icon checks on visible interactive buttons
         for (const btn of Array.from(
           document.querySelectorAll('button, a[href], [role="button"]'),
         )) {
           if (!isVisible(btn)) continue
-          if ((btn as HTMLButtonElement).disabled) continue
           const r = btn.getBoundingClientRect()
           const label = describeEl(btn)
           const box: Box = [round1(r.x), round1(r.y), round1(r.width), round1(r.height)]
-          if (r.width + 0.5 < minT || r.height + 0.5 < minT) {
-            issues.push({
-              kind: 'touch-target',
-              selector: label,
-              detail: `${round1(r.width)}x${round1(r.height)}px is below ${minT}px minimum`,
-              box,
-            })
+          if (!(btn as HTMLButtonElement).disabled) {
+            if (r.width + 0.5 < minT || r.height + 0.5 < minT) {
+              issues.push({
+                kind: 'touch-target',
+                selector: label,
+                detail: `${round1(r.width)}x${round1(r.height)}px is below ${minT}px minimum`,
+                box,
+              })
+            }
+            const outX = (r.right > vp[0] + 2 || r.left < -2) && !inScrollAxis(btn, 'x', r)
+            const outY = (r.bottom > vp[1] + 2 || r.top < -2) && !inScrollAxis(btn, 'y', r)
+            if (outX || outY) {
+              issues.push({
+                kind: 'clipped',
+                selector: label,
+                detail: `extends outside ${vp[0]}x${vp[1]} viewport`,
+                box,
+              })
+            }
           }
-          const outX = (r.right > vp[0] + 2 || r.left < -2) && !inScrollAxis(btn, 'x', r)
-          const outY = (r.bottom > vp[1] + 2 || r.top < -2) && !inScrollAxis(btn, 'y', r)
-          if (outX || outY) {
-            issues.push({
-              kind: 'clipped',
-              selector: label,
-              detail: `extends outside ${vp[0]}x${vp[1]} viewport`,
-              box,
-            })
+
+          // Duplicate icon check for compact control buttons (exclude large artwork tiles/cards)
+          if (r.height <= 112 || r.width / Math.max(1, r.height) >= 1.65) {
+            type IconPart = { tag: string; left: number; right: number; cx: number }
+            const icons: IconPart[] = []
+            for (const child of Array.from(btn.querySelectorAll('img, svg'))) {
+              if (!isVisible(child)) continue
+              const cr = child.getBoundingClientRect()
+              if (cr.width < 8 || cr.height < 8) continue
+              if (cr.width >= r.width * 0.82 && cr.height >= r.height * 0.82) continue
+              icons.push({
+                tag: describeEl(child),
+                left: cr.left,
+                right: cr.right,
+                cx: cr.left + cr.width / 2,
+              })
+            }
+            for (const pseudo of ['::before', '::after'] as const) {
+              const pcs = getComputedStyle(btn, pseudo)
+              if (!pcs.content || pcs.content === 'none' || pcs.display === 'none') continue
+              if (!pcs.backgroundImage || !pcs.backgroundImage.includes('url(')) continue
+              const pw = parseFloat(pcs.width),
+                ph = parseFloat(pcs.height)
+              if (!Number.isFinite(pw) || !Number.isFinite(ph) || pw < 8 || ph < 8) continue
+              if (pw >= r.width * 0.78 && ph >= r.height * 0.78) continue
+              const cx = pseudo === '::before' ? r.left + pw / 2 + 8 : r.right - pw / 2 - 8
+              icons.push({ tag: pseudo, left: cx - pw / 2, right: cx + pw / 2, cx })
+            }
+            if (icons.length >= 2) {
+              const textRect = getTextUnionRect(btn)
+              let dup = false
+              if (!textRect) {
+                dup = true
+              } else {
+                const leftIcons = icons.filter(
+                  (ic) => ic.cx <= textRect.left + textRect.width * 0.5,
+                )
+                const rightIcons = icons.filter(
+                  (ic) => ic.cx > textRect.left + textRect.width * 0.5,
+                )
+                if (leftIcons.length >= 2 || rightIcons.length >= 2) dup = true
+              }
+              if (dup) {
+                issues.push({
+                  kind: 'duplicate-icon',
+                  selector: label,
+                  detail: `renders ${icons.length} icons on the same side (${icons.map((i) => i.tag).join(' + ')})`,
+                  box,
+                })
+              }
+            }
           }
         }
+
+        // 2. Clipped text-overflow AND unclipped text-bleed beyond framed pills/badges/buttons
+        const textBleedSeen = new Set<string>()
         for (const el of Array.from(
-          document.querySelectorAll('h1, h2, h3, p, span, strong, b, button, a'),
+          document.querySelectorAll('h1, h2, h3, p, span, strong, b, button, a, div'),
         )) {
           if (!isVisible(el)) continue
-          if (el.children.length > 0 || !el.textContent?.trim()) continue
           const cs = getComputedStyle(el)
-          const clippedX = cs.overflowX === 'hidden' || cs.textOverflow === 'ellipsis'
-          if (clippedX && el.scrollWidth > el.clientWidth + 1.5 && el.clientWidth > 12) {
-            const r = el.getBoundingClientRect()
-            issues.push({
-              kind: 'text-overflow',
-              selector: describeEl(el),
-              detail: `scrollWidth ${el.scrollWidth}px > clientWidth ${el.clientWidth}px`,
-              box: [round1(r.x), round1(r.y), round1(r.width), round1(r.height)],
-            })
+          const r = el.getBoundingClientRect()
+          if (el.children.length === 0 && el.textContent?.trim()) {
+            const clippedX = cs.overflowX === 'hidden' || cs.textOverflow === 'ellipsis'
+            if (clippedX && el.scrollWidth > el.clientWidth + 1.5 && el.clientWidth > 12) {
+              issues.push({
+                kind: 'text-overflow',
+                selector: describeEl(el),
+                detail: `scrollWidth ${el.scrollWidth}px > clientWidth ${el.clientWidth}px`,
+                box: [round1(r.x), round1(r.y), round1(r.width), round1(r.height)],
+              })
+            }
+          }
+
+          // Check framed badges, pills, tabs, and buttons for unclipped text bleeding outside box edges
+          const hasFrame =
+            (cs.backgroundImage && cs.backgroundImage.includes('url(')) ||
+            parseFloat(cs.borderLeftWidth) >= 1 ||
+            parseFloat(cs.borderRightWidth) >= 1 ||
+            el.tagName === 'BUTTON' ||
+            el.tagName === 'A'
+          if (
+            hasFrame &&
+            r.width >= 24 &&
+            r.height >= 16 &&
+            r.width < vp[0] * 0.88 &&
+            r.height < vp[1] * 0.5 &&
+            cs.overflowX !== 'auto' &&
+            cs.overflowX !== 'scroll' &&
+            cs.overflowY !== 'auto' &&
+            cs.overflowY !== 'scroll' &&
+            el.textContent?.trim()
+          ) {
+            const tr = getTextUnionRect(el)
+            if (tr) {
+              const hasBgImg = Boolean(cs.backgroundImage && cs.backgroundImage.includes('url('))
+              const padL = Math.min(parseFloat(cs.paddingLeft) || 0, r.width * 0.25)
+              const padR = Math.min(parseFloat(cs.paddingRight) || 0, r.width * 0.25)
+              const insetL = hasBgImg ? Math.max(padL, 3) : padL
+              const insetR = hasBgImg ? Math.max(padR, 3) : padR
+              const bleedL = r.left + insetL - tr.left
+              const bleedR = tr.right - (r.right - insetR)
+              const bleedT = r.top - tr.top
+              const bleedB = tr.bottom - r.bottom
+              const maxBleed = Math.max(bleedL, bleedR, bleedT, bleedB)
+              if (maxBleed > 2) {
+                const sel = describeEl(el)
+                if (!textBleedSeen.has(sel)) {
+                  textBleedSeen.add(sel)
+                  issues.push({
+                    kind: 'text-bleed',
+                    selector: sel,
+                    detail: `text ink extends ${round1(maxBleed)}px past safe content box of ${round1(r.width)}x${round1(r.height)}px`,
+                    box: [round1(r.x), round1(r.y), round1(r.width), round1(r.height)],
+                  })
+                }
+              }
+            }
           }
         }
+
+        // 3. Unexpected row wrapping on explicit single-row containers OR orphan-wrapped CSS Grid action bars
+        const wrapSeen = new Set<Element>()
+        const checkWrap = (container: Element, explicit: boolean) => {
+          if (wrapSeen.has(container) || !isVisible(container)) return
+          const kids = Array.from(container.children).filter(
+            (c) => isVisible(c) && (c.matches('button, a[href], [role="button"]') || explicit),
+          )
+          if (kids.length < 2) return
+          const rects = kids.map((k) => k.getBoundingClientRect())
+          const minTop = Math.min(...rects.map((r) => r.top))
+          const maxTop = Math.max(...rects.map((r) => r.top))
+          const minH = Math.min(...rects.map((r) => r.height))
+          if (maxTop - minTop <= minH * 0.45) return
+          if (!explicit) {
+            const cs = getComputedStyle(container)
+            if (cs.display !== 'grid' && cs.display !== 'inline-grid') return
+            if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') return
+            const cols = cs.gridTemplateColumns
+              .trim()
+              .split(/\s+/)
+              .filter((t) => parseFloat(t) > 0).length
+            if (cols < 2) return
+            // Skip intentional symmetric grids (e.g. 3x2 = 6 items or 2x6 = 12 items)
+            if (kids.length % cols === 0) return
+            // Only flag orphan-wrapped action rows (e.g. 3 cols with 4 buttons leaving 1 orphan button on row 2)
+            if (kids.length > cols * 2) return
+          }
+          wrapSeen.add(container)
+          const cr = container.getBoundingClientRect()
+          issues.push({
+            kind: 'unexpected-wrap',
+            selector: describeEl(container),
+            detail: `${kids.length} items wrapped onto multiple rows (top spread ${round1(maxTop - minTop)}px)`,
+            box: [round1(cr.x), round1(cr.y), round1(cr.width), round1(cr.height)],
+          })
+        }
+        for (const sel of singleRowSels) {
+          for (const el of Array.from(document.querySelectorAll(sel))) checkWrap(el, true)
+        }
+        for (const el of Array.from(document.querySelectorAll('div, nav, footer, section'))) {
+          checkWrap(el, false)
+        }
+
+        // 4. Broken <img> elements
         for (const img of Array.from(document.querySelectorAll('img'))) {
           if (!isVisible(img)) continue
           if (img.complete && img.naturalWidth === 0) {
@@ -387,6 +603,32 @@ export async function captureWithBrowser(
             })
           }
         }
+
+        // 5. Collect live visible text slots for optional baked-text-leak backdrop inspection
+        const textSlots: TextSlotSample[] = []
+        const seenSlot = new Set<string>()
+        for (const el of Array.from(
+          document.querySelectorAll('h1, h2, h3, h4, p, span, strong, b, button, a, div'),
+        )) {
+          if (!isVisible(el)) continue
+          const hasDirectText = Array.from(el.childNodes).some(
+            (n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim().length >= 2,
+          )
+          if (!hasDirectText) continue
+          const pcs = getComputedStyle(el)
+          if (parseFloat(pcs.fontSize) < 11 || pcs.clipPath === 'inset(50%)') continue
+          const tr = getTextUnionRect(el)
+          if (!tr || tr.width < 24 || tr.height < 10) continue
+          const key = `${Math.round(tr.x / 4)},${Math.round(tr.y / 4)},${Math.round(tr.width / 4)}`
+          if (seenSlot.has(key)) continue
+          seenSlot.add(key)
+          textSlots.push({
+            selector: describeEl(el),
+            text: (el.textContent ?? '').trim().slice(0, 60),
+            box: [round1(tr.x), round1(tr.y), round1(tr.width), round1(tr.height)],
+          })
+        }
+
         const snap: DomSnapshot = {
           url: urlStr,
           viewport: vp,
@@ -399,7 +641,7 @@ export async function captureWithBrowser(
             issues,
           },
         }
-        return snap
+        return { snap, textSlots }
       },
       {
         urlStr: url.href,
@@ -407,8 +649,188 @@ export async function captureWithBrowser(
         scale: dpr,
         selectors: options.selectors ?? [],
         minT: minTarget,
+        singleRowSels: options.singleRowSelectors ?? [],
       },
     )
+    const snapshot = evalOut.snap
+
+    // Append broken CSS/font/image HTTP assets caught on the network layer
+    for (const asset of brokenAssets) {
+      if (
+        !snapshot.audit.issues.some(
+          (i) => i.kind === 'broken-image' && i.detail.includes(asset.url),
+        )
+      ) {
+        snapshot.audit.issues.push({
+          kind: 'broken-asset',
+          selector: asset.url,
+          detail: asset.detail,
+        })
+      }
+    }
+
+    // 6. Optional Baked-Text-Leak Backdrop Audit (hides DOM text ink and inspects underlying pixels)
+    if (options.auditBackdrop && evalOut.textSlots.length > 0) {
+      const styleTag = await page.addStyleTag({
+        content:
+          '* { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; -webkit-text-stroke-color: transparent !important; }',
+      })
+      const backdropPng = await page.screenshot({
+        animations: 'disabled',
+        caret: 'hide',
+        fullPage: false,
+      })
+      await styleTag.evaluate((el) => (el as HTMLElement).remove()).catch(() => {})
+      const backdropRaster = await decodeBuffer(backdropPng)
+      const leaks = detectBakedTextLeaks(backdropRaster, evalOut.textSlots, dpr)
+      snapshot.audit.issues.push(...backdropFindingsToIssues(leaks))
+    }
+
+    // 7. Optional Interactive Press & Keyframe Motion Shift Audit (catches transform-clobbering teleport bugs)
+    if (options.checkPress) {
+      const maxShift = options.maxPressShift ?? 12
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      const pressIssues = await page.evaluate(
+        ({
+          pressSels,
+          limit,
+          vp,
+        }: {
+          pressSels: string[]
+          limit: number
+          vp: Size
+        }): DomAuditIssue[] => {
+          const round1 = (n: number) => Math.round(n * 10) / 10
+          const describeEl = (el: Element) => {
+            if (el.id) return '#' + el.id
+            const tag = el.tagName.toLowerCase()
+            const cls =
+              typeof el.className === 'string'
+                ? el.className.trim().split(/\s+/).filter(Boolean)[0]
+                : ''
+            return cls ? `${tag}.${cls}` : tag
+          }
+          const isVisible = (el: Element) => {
+            if (el.closest('[inert], [hidden], [aria-hidden="true"]')) return false
+            const cs = getComputedStyle(el)
+            if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)
+              return false
+            const r = el.getBoundingClientRect()
+            return r.width > 0.5 && r.height > 0.5
+          }
+          // Gather keyframe animations referenced in rules targeting a button
+          const rulesByKey = new Map<string, Set<string>>()
+          const keyframeNames = new Set<string>()
+          const collectRules = (list: CSSRuleList) => {
+            for (const rule of Array.from(list)) {
+              if (rule instanceof CSSKeyframesRule) {
+                keyframeNames.add(rule.name)
+              } else if (rule instanceof CSSImportRule) {
+                try {
+                  if (rule.styleSheet?.cssRules) collectRules(rule.styleSheet.cssRules)
+                } catch {
+                  // Ignore cross-origin imported sheets.
+                }
+              } else if (rule instanceof CSSStyleRule) {
+                const animName = rule.style.animationName || rule.style.animation
+                if (animName && animName !== 'none') {
+                  const idMatches = rule.selectorText.match(/#[A-Za-z0-9_-]+/g) ?? []
+                  const names = animName
+                    .split(',')
+                    .map((part) => part.trim().split(/\s+/)[0])
+                    .filter((n) => n && n !== 'none')
+                  for (const idTok of idMatches) {
+                    let set = rulesByKey.get(idTok)
+                    if (!set) {
+                      set = new Set<string>()
+                      rulesByKey.set(idTok, set)
+                    }
+                    for (const n of names) set.add(n)
+                  }
+                }
+                if (rule.cssRules?.length) collectRules(rule.cssRules)
+              } else if ('cssRules' in rule && (rule as CSSGroupingRule).cssRules) {
+                collectRules((rule as CSSGroupingRule).cssRules)
+              }
+            }
+          }
+          for (const sheet of Array.from(document.styleSheets)) {
+            try {
+              if (sheet.cssRules) collectRules(sheet.cssRules)
+            } catch {
+              // Ignore cross-origin sheets.
+            }
+          }
+
+          const targets = pressSels.length
+            ? pressSels
+                .map((s) => document.querySelector(s))
+                .filter((e): e is Element => Boolean(e))
+            : Array.from(document.querySelectorAll('button, [role="button"]')).slice(0, 24)
+          const found: DomAuditIssue[] = []
+          for (const el of targets) {
+            if (!isVisible(el)) continue
+            const isDisabled = Boolean((el as HTMLButtonElement).disabled)
+            const r0 = el.getBoundingClientRect()
+            const cx0 = r0.left + r0.width / 2
+            const cy0 = r0.top + r0.height / 2
+            const sel = describeEl(el)
+            const htmlEl = el as HTMLElement
+
+            // (a) Check .is-pressed state shift on enabled buttons
+            if (!isDisabled) {
+              const hadPressed = el.classList.contains('is-pressed')
+              el.classList.add('is-pressed')
+              const r1 = el.getBoundingClientRect()
+              if (!hadPressed) el.classList.remove('is-pressed')
+              const shiftP = Math.hypot(r1.left + r1.width / 2 - cx0, r1.top + r1.height / 2 - cy0)
+              if (shiftP > limit) {
+                found.push({
+                  kind: 'press-shift',
+                  selector: sel,
+                  detail: `.is-pressed shifted button center by ${round1(shiftP)}px (limit ${limit}px)`,
+                  box: [round1(r1.x), round1(r1.y), round1(r1.width), round1(r1.height)],
+                })
+                continue
+              }
+            }
+
+            // (b) Check referenced @keyframes animations paused at mid-cycle (38%),
+            // including buttons that start disabled (e.g. HUD rewind before first move).
+            const anims = el.id ? Array.from(rulesByKey.get('#' + el.id) ?? []) : []
+            for (const anim of anims) {
+              if (!keyframeNames.has(anim)) continue
+              const prevAnim = htmlEl.style.animation
+              htmlEl.style.animation = `${anim} 1s linear -0.38s 1 paused both`
+              const ra = el.getBoundingClientRect()
+              htmlEl.style.animation = prevAnim
+              const shiftA = Math.hypot(ra.left + ra.width / 2 - cx0, ra.top + ra.height / 2 - cy0)
+              const newlyOut =
+                (ra.right > vp[0] + 2 && r0.right <= vp[0] + 2) ||
+                (ra.bottom > vp[1] + 2 && r0.bottom <= vp[1] + 2)
+              if (shiftA > limit || newlyOut) {
+                found.push({
+                  kind: 'press-shift',
+                  selector: sel,
+                  detail: `@keyframes ${anim} shifted button center by ${round1(shiftA)}px (limit ${limit}px)`,
+                  box: [round1(ra.x), round1(ra.y), round1(ra.width), round1(ra.height)],
+                })
+                break
+              }
+            }
+          }
+          return found
+        },
+        {
+          pressSels: options.pressSelectors ?? [],
+          limit: maxShift,
+          vp: [width, height] as Size,
+        },
+      )
+      snapshot.audit.issues.push(...pressIssues)
+    }
+
+    snapshot.audit.status = snapshot.audit.issues.length === 0 ? 'pass' : 'fail'
     if (runtimeErrors.length) snapshot.errors = runtimeErrors
     await writeFile(options.domOut, JSON.stringify(snapshot, null, 2) + '\n', {
       flag: options.overwrite ? 'w' : 'wx',

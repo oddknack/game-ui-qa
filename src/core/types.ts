@@ -64,6 +64,37 @@ export interface ComponentFinding {
   status: 'pass' | 'fail'
   note?: string
 }
+export interface LayoutElementSpec {
+  id: string
+  selector: string
+  box: Box
+  role?:
+    'header' | 'title' | 'badge' | 'button' | 'card' | 'panel' | 'stage' | 'row' | 'text' | 'icon'
+  tolerancePx?: number
+  required?: boolean
+  singleRow?: boolean
+  visualLimit?: number
+}
+export interface ScreenLayout {
+  id: string
+  designSize: Size
+  tolerancePx?: number
+  elements: LayoutElementSpec[]
+}
+export interface LayoutFinding {
+  id: string
+  selector: string
+  expected: Box
+  actual?: Box
+  dx?: number
+  dy?: number
+  dw?: number
+  dh?: number
+  maxError: number
+  tolerance: number
+  status: 'pass' | 'fail'
+  note?: string
+}
 export interface AlignmentHint {
   dx: number
   dy: number
@@ -98,6 +129,7 @@ export interface Report {
   regions: { box: Box; actual: Box; error: number }[]
   checks?: Finding[]
   components?: ComponentFinding[]
+  layout?: LayoutFinding[]
   roi?: Box
   ignore?: Box[]
   shift?: number
@@ -114,7 +146,18 @@ export interface DomRectInfo {
   pseudoAfter?: Box
 }
 export interface DomAuditIssue {
-  kind: 'touch-target' | 'text-overflow' | 'viewport-overflow' | 'clipped' | 'broken-image'
+  kind:
+    | 'touch-target'
+    | 'text-overflow'
+    | 'text-bleed'
+    | 'viewport-overflow'
+    | 'clipped'
+    | 'broken-image'
+    | 'broken-asset'
+    | 'duplicate-icon'
+    | 'unexpected-wrap'
+    | 'baked-text-leak'
+    | 'press-shift'
   selector: string
   detail: string
   box?: Box
@@ -145,6 +188,11 @@ export interface SuiteScreen {
   storage?: Record<string, unknown>
   selectors?: string[]
   audit?: boolean
+  auditBackdrop?: boolean
+  checkPress?: boolean
+  pressSelectors?: string[]
+  maxPressShift?: number
+  singleRowSelectors?: string[]
   minTarget?: number
   reference?: string
   roi?: Box
@@ -157,6 +205,7 @@ export interface SuiteScreen {
   alignSearch?: number
   limits?: Partial<Limits>
   rules?: string | Plan
+  layout?: string | ScreenLayout
 }
 export interface SuiteManifest {
   baseUrl?: string
@@ -165,6 +214,9 @@ export interface SuiteManifest {
   waitMs?: number
   timeoutMs?: number
   minTarget?: number
+  auditBackdrop?: boolean
+  checkPress?: boolean
+  maxPressShift?: number
   shift?: number
   alignSearch?: number
   limits?: Partial<Limits>
@@ -180,6 +232,7 @@ export interface SuiteItemResult {
   reportDir?: string
   auditStatus?: 'pass' | 'fail'
   auditIssues?: number
+  auditSummary?: string[]
   runtimeErrors?: number
   mean?: number
   peak?: number
@@ -189,6 +242,9 @@ export interface SuiteItemResult {
   checksTotal?: number
   componentsPassed?: number
   componentsTotal?: number
+  layoutPassed?: number
+  layoutTotal?: number
+  layoutOverlayFile?: string
   error?: string
 }
 export interface SuiteSummary {

@@ -6,7 +6,8 @@ import { inspect, feedback } from './report.js'
 import { analyze, resolvePlanSelectors } from '../core/regions.js'
 import { STRICT } from '../core/scan.js'
 import { renderCirclesOverlay } from '../core/overlay.js'
-import type { Box, DomSnapshot, Options, Size } from '../core/types.js'
+import { buildLayoutFromDom, renderLayoutOverlay, validateLayoutSchema } from '../core/layout.js'
+import type { Box, DomSnapshot, Options, ScreenLayout, Size } from '../core/types.js'
 import { decode, saveImage } from './images.js'
 import { loop } from './loop.js'
 import { capture, captureBatch, type CaptureOptions } from './capture.js'
@@ -15,12 +16,16 @@ import { formatSuiteMarkdown, runSuite } from './suite.js'
 const help = `game-ui-qa
   scan <reference> <render> <directory> [--strict | options.json]
        [--roi x,y,w,h] [--ignore x,y,w,h] [--ignore-selectors s1,s2] [--ignore-pad px]
-       [--check-selectors s1,s2] [--component-limit pct]
+       [--check-selectors s1,s2] [--component-limit pct] [--layout screen.layout.json]
        [--shift 0..2] [--align-search 0..64] [--dom dom.json] [--overwrite]
+  init-layout <reference> <dom.json> <out.layout.json>
+              [--overlay out.png] [--id name] [--tolerance px] [--selectors s1,s2] [--overwrite]
   check <rules.json> <render> [reference] [--dom dom.json] [--overlay out.png]
   capture <local-url> <width> <height> <out.png> [ready-selector]
           [--storage json-or-file] [--click selector] [--wait-ms n] [--timeout-ms n] [--dpr 1..3]
-          [--dom-out file.json] [--selectors s1,s2] [--min-target px] [--audit] [--overwrite]
+          [--dom-out file.json] [--selectors s1,s2] [--min-target px] [--audit]
+          [--audit-backdrop] [--check-press] [--press-selectors s1,s2] [--max-press-shift px]
+          [--single-row-selectors s1,s2] [--overwrite]
   capture <local-url> --viewports w1xh1,w2xh2 --out-dir <dir> [--ready selector] [capture flags]
   suite <manifest.json> <out-dir> [--only id1,id2] [--overwrite]
   loop <trusted-job.json>
@@ -111,6 +116,7 @@ async function main([action, ...args]: string[]) {
         '--ignore-pad',
         '--check-selectors',
         '--component-limit',
+        '--layout',
         '--shift',
         '--align-search',
         '--dom',
@@ -152,8 +158,12 @@ async function main([action, ...args]: string[]) {
     const dom: DomSnapshot | undefined = domFile
       ? JSON.parse(await fs.readFile(domFile, 'utf8'))
       : undefined
-    if ((ignoreSelectors?.length || checkSelectors?.length) && !dom)
-      throw Error('--ignore-selectors and --check-selectors require --dom <dom.json>')
+    const layoutFile = values.get('--layout')?.at(-1)
+    const layout: ScreenLayout | undefined = layoutFile
+      ? validateLayoutSchema(JSON.parse(await fs.readFile(layoutFile, 'utf8')))
+      : undefined
+    if ((ignoreSelectors?.length || checkSelectors?.length || layout) && !dom)
+      throw Error('--ignore-selectors, --check-selectors, and --layout require --dom <dom.json>')
     await fs.mkdir(outDir, { recursive: bools.has('--overwrite') })
     const r = await inspect(
       refPath,
@@ -166,9 +176,47 @@ async function main([action, ...args]: string[]) {
       ignorePad,
       checkSelectors,
       componentLimit,
+      layout,
     )
     console.log(feedback(r))
     return r.status === 'pass' ? 0 : 1
+  }
+  if (action === 'init-layout') {
+    const { pos, values, bools } = splitFlags(
+      args,
+      new Set(['--overlay', '--id', '--tolerance', '--selectors']),
+      new Set(['--overwrite']),
+    )
+    if (pos.length !== 3) throw Error(help)
+    const [refPath, domPath, outJson] = pos
+    const refImg = await decode(refPath)
+    const dom = JSON.parse(await fs.readFile(domPath, 'utf8')) as DomSnapshot
+    const id = values.get('--id')?.at(-1) ?? path.basename(refPath, path.extname(refPath))
+    const tolerancePx = values.has('--tolerance')
+      ? Number(values.get('--tolerance')!.at(-1))
+      : undefined
+    const sels = values
+      .get('--selectors')
+      ?.flatMap((s) => s.split(','))
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const layout = buildLayoutFromDom(id, [refImg.width, refImg.height], dom, {
+      tolerancePx,
+      selectors: sels,
+    })
+    await fs.mkdir(path.dirname(path.resolve(outJson)), { recursive: true })
+    await fs.writeFile(outJson, JSON.stringify(layout, null, 2) + '\n', {
+      flag: bools.has('--overwrite') ? 'w' : 'wx',
+    })
+    const overlayOut = values.get('--overlay')?.at(-1)
+    if (overlayOut) {
+      await fs.mkdir(path.dirname(path.resolve(overlayOut)), { recursive: true })
+      await saveImage(overlayOut, renderLayoutOverlay(refImg, layout))
+    }
+    console.log(
+      `Wrote ${layout.elements.length} layout element(s) for ${layout.id} (${layout.designSize.join('x')}) -> ${outJson}`,
+    )
+    return 0
   }
   if (action === 'check') {
     const { pos, values } = splitFlags(args, new Set(['--dom', '--overlay']), new Set())
@@ -203,11 +251,14 @@ async function main([action, ...args]: string[]) {
         '--dom-out',
         '--selectors',
         '--min-target',
+        '--press-selectors',
+        '--max-press-shift',
+        '--single-row-selectors',
         '--viewports',
         '--out-dir',
         '--ready',
       ]),
-      new Set(['--overwrite', '--audit']),
+      new Set(['--overwrite', '--audit', '--audit-backdrop', '--check-press']),
     )
     const storageArg = values.get('--storage')?.at(-1) ?? values.get('--local-storage')?.at(-1)
     const opts: CaptureOptions = {
@@ -227,6 +278,21 @@ async function main([action, ...args]: string[]) {
       minTarget: values.has('--min-target')
         ? Number(values.get('--min-target')!.at(-1))
         : undefined,
+      auditBackdrop: bools.has('--audit-backdrop'),
+      checkPress: bools.has('--check-press'),
+      pressSelectors: values
+        .get('--press-selectors')
+        ?.flatMap((s) => s.split(','))
+        .map((s) => s.trim())
+        .filter(Boolean),
+      maxPressShift: values.has('--max-press-shift')
+        ? Number(values.get('--max-press-shift')!.at(-1))
+        : undefined,
+      singleRowSelectors: values
+        .get('--single-row-selectors')
+        ?.flatMap((s) => s.split(','))
+        .map((s) => s.trim())
+        .filter(Boolean),
       localStorage: storageArg ? await parseStorage(storageArg) : undefined,
     }
     const vpArg = values.get('--viewports')?.at(-1)
