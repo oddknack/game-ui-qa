@@ -252,6 +252,7 @@ function choose(i: number) {
 function note() {
   $('note').textContent = {
     circle: 'Long axis divided by short axis, minus one. Check edges below 65% coverage.',
+    concentric: 'Distance between outer and inner fitted centers as a percent of outer diameter.',
     pixels: 'Mean absolute visible difference over the selected area.',
     scale: 'Compare ratios. Remap the same component in the render.',
   }[$('kind').value as RuleKind]

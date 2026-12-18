@@ -1,8 +1,9 @@
-import type { Rule } from '../src/core/types.js'
+import type { DomSnapshot, Plan, Rule } from '../src/core/types.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { scan, STRICT } from '../src/core/scan.js'
-import { analyze } from '../src/core/regions.js'
+import { analyze, resolvePlanSelectors } from '../src/core/regions.js'
+import { buildTriptych, renderCirclesOverlay } from '../src/core/overlay.js'
 import { fixture, samplePlan } from '../src/core/fixture.js'
 
 test('a stretched seat can surround a perfectly round button', () => {
@@ -74,4 +75,171 @@ test('uniform resizing differs from aspect distortion', () => {
     limit: 5,
   }
   assert.equal(analyze(a, b, { size: [10, 10], checks: [check] })[0].value, 20)
+})
+test('roi and ignore masks exclude dynamic playfield or text regions cleanly', () => {
+  const a = fixture(false),
+    b = fixture(false)
+  // Paint a large dynamic change inside [20, 20, 120, 80] and outside bottom ROI
+  for (let y = 20; y < 100; y++) b.data.fill(255, (y * 720 + 20) * 4, (y * 720 + 140) * 4)
+  assert.equal(scan(a, b).status, 'fail')
+  // Ignore box silences the dynamic region
+  const masked = scan(a, b, { ignore: [[20, 20, 120, 80]] })
+  assert.equal(masked.status, 'pass')
+  assert.equal(masked.mean, 0)
+  assert.equal(masked.masked, 120 * 80)
+  // ROI covering only the untouched bottom band also passes
+  const bottom = scan(a, b, { roi: [0, 200, 720, 220] })
+  assert.equal(bottom.status, 'pass')
+  assert.equal(bottom.mean, 0)
+  assert.throws(() => scan(a, b, { roi: [0, 0, 10, 10], ignore: [[0, 0, 10, 10]] }), /masked/)
+})
+test('shift tolerance absorbs 1px subpixel shifts while catching larger offsets', () => {
+  const make = (x0: number) => {
+    const data = new Uint8Array(60 * 60 * 4)
+    for (let i = 0; i < data.length; i += 4) data[i + 3] = 255
+    for (let y = 10; y < 50; y++) {
+      const i = (y * 60 + x0) * 4
+      data[i] = data[i + 1] = data[i + 2] = 240
+    }
+    return { width: 60, height: 60, data }
+  }
+  const ref = make(20),
+    shift1 = make(21),
+    shift3 = make(23)
+  assert.equal(scan(ref, shift1, { limits: { mean: 0, peak: 0, aspect: 0 } }).status, 'fail')
+  assert.equal(
+    scan(ref, shift1, { shift: 1, limits: { mean: 0, peak: 0, aspect: 0 } }).status,
+    'pass',
+  )
+  assert.equal(
+    scan(ref, shift3, { shift: 1, limits: { mean: 0, peak: 0, aspect: 0 } }).status,
+    'fail',
+  )
+})
+test('color-vector edge fitting passes a top-lit shaded colored button on a matched-luma deck', () => {
+  const w = 160,
+    h = 160
+  const data = new Uint8Array(w * h * 4)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4
+      const d = Math.hypot(x - 80, y - 80)
+      if (d <= 44) {
+        // Purple 2.5D dome: top rim brighter than deck, bottom shaded darker than deck, strong hue contrast
+        const shade = (80 - y) / 44
+        data[i] = Math.max(0, Math.min(255, Math.round(78 + shade * 42)))
+        data[i + 1] = Math.max(0, Math.min(255, Math.round(62 + shade * 34)))
+        data[i + 2] = Math.max(0, Math.min(255, Math.round(186 + shade * 38)))
+      } else {
+        // Mid-grey mauve metallic chassis (~same luminance as button midtone!)
+        data[i] = 102
+        data[i + 1] = 86
+        data[i + 2] = 98
+      }
+      data[i + 3] = 255
+    }
+  const img = { width: w, height: h, data }
+  const rule: Rule = {
+    name: 'Shaded purple button',
+    kind: 'circle',
+    box: [36, 36, 88, 88],
+    limit: 5,
+  }
+  const [res] = analyze(null, img, { size: [w, h], checks: [rule] })
+  assert.equal(res.status, 'pass')
+  assert.ok(res.value < 3)
+  assert.ok((res.shape?.coverage ?? 0) >= 85)
+  assert.equal(res.shape?.quadrants?.length, 4)
+})
+test('concentric check passes aligned rings and fails off-center inner ring', () => {
+  const make = (innerDx: number) => {
+    const w = 240,
+      h = 240
+    const data = new Uint8Array(w * h * 4)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4
+        const dOut = Math.hypot(x - 120, y - 120)
+        const dIn = Math.hypot(x - (120 + innerDx), y - 120)
+        const c = dIn <= 46 ? [60, 224, 196] : dOut <= 82 ? [216, 168, 72] : [24, 18, 36]
+        data[i] = c[0]
+        data[i + 1] = c[1]
+        data[i + 2] = c[2]
+        data[i + 3] = 255
+      }
+    return { width: w, height: h, data }
+  }
+  const plan: Plan = {
+    size: [240, 240],
+    checks: [
+      {
+        name: 'Turret concentricity',
+        kind: 'concentric',
+        box: [38, 38, 164, 164],
+        inner: [74, 74, 92, 92],
+        limit: 4,
+      },
+    ],
+  }
+  const [ok] = analyze(null, make(0), plan)
+  assert.equal(ok.status, 'pass')
+  assert.ok((ok.offsetPx ?? 99) < 2)
+  const [bad] = analyze(null, make(14), {
+    size: [240, 240],
+    checks: [{ ...plan.checks[0], actualInner: [88, 74, 92, 92] }],
+  })
+  assert.equal(bad.status, 'fail')
+  assert.ok((bad.offsetPx ?? 0) > 10)
+})
+test('resolvePlanSelectors maps DOM boxes and pseudo-elements, and overlay builders render cleanly', () => {
+  const dom: DomSnapshot = {
+    url: 'http://127.0.0.1:4180/',
+    viewport: [390, 852],
+    dpr: 1,
+    elements: {
+      footer: {
+        selector: 'footer',
+        box: [0, 700, 390, 152],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+        pseudoAfter: [258, 661, 130, 130],
+      },
+      '#save': {
+        selector: '#save',
+        box: [272, 675, 102, 102],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+    },
+    audit: { status: 'pass', minTarget: 44, horizontalOverflow: false, issues: [] },
+  }
+  const plan: Plan = {
+    size: [390, 852],
+    checks: [
+      {
+        name: 'Turret & rewind',
+        kind: 'concentric',
+        box: [0, 0, 130, 130],
+        inner: [0, 0, 102, 102],
+        selector: 'footer',
+        pseudo: '::after',
+        innerSelector: '#save',
+        limit: 5,
+      },
+    ],
+  }
+  const resolved = resolvePlanSelectors(plan, [390, 852], dom)
+  assert.deepEqual(resolved.checks[0].actual, [258, 661, 130, 130])
+  assert.deepEqual(resolved.checks[0].actualInner, [272, 675, 102, 102])
+  const a = fixture(false),
+    b = fixture(true)
+  const heat = new Uint8ClampedArray(a.width * a.height * 4)
+  scan(a, b, {}, heat)
+  const trip = buildTriptych(a, b, { ...a, data: heat })
+  // 720 > 420 * 1.2 -> vertical 3-stack
+  assert.deepEqual([trip.width, trip.height], [720, 420 * 3 + 4])
+  const overlay = renderCirclesOverlay(b, analyze(null, b, samplePlan()))
+  assert.deepEqual([overlay.width, overlay.height], [b.width, b.height])
 })

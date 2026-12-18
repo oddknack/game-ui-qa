@@ -3,7 +3,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { inspect, feedback } from './report.js'
-import type { Options, Report } from '../core/types.js'
+import type { DomSnapshot, Options, Report } from '../core/types.js'
 
 type Command = string[]
 export interface Job {
@@ -100,19 +100,23 @@ export async function loop(file: string) {
       const round = path.join(dir, 'round-' + i)
       fs.mkdirSync(round)
       const shot = path.join(round, 'actual.png')
+      const domPath = path.join(round, 'dom.json')
       const paths: Record<string, string> = {
         actual: shot,
+        dom: domPath,
         target: snapshot,
         report: path.join(round, 'report.json'),
         feedback: path.join(round, 'feedback.md'),
         heatmap: path.join(round, 'heatmap.png'),
+        triptych: path.join(round, 'triptych.png'),
+        overlay: path.join(round, 'circles-overlay.png'),
         root,
         round,
       }
       function run(kind: 'capture' | 'fix' | 'verify', input = '') {
         const [exe, ...args] = job[kind]!.map((x) =>
           x.replace(
-            /\{(actual|target|report|feedback|heatmap|root|round)\}/g,
+            /\{(actual|dom|target|report|feedback|heatmap|triptych|overlay|root|round)\}/g,
             (_, key: string) => paths[key],
           ),
         )
@@ -135,8 +139,12 @@ export async function loop(file: string) {
       run('capture')
       if (!fs.existsSync(shot) || !fs.lstatSync(shot).isFile())
         throw Error('Expected a fresh screenshot: ' + shot)
+      const dom: DomSnapshot | undefined = fs.existsSync(domPath)
+        ? JSON.parse(fs.readFileSync(domPath, 'utf8'))
+        : undefined
       const digest = hash(shot)
-      const r = await inspect(snapshot, shot, round, job.options)
+      const prev = history.length ? history[history.length - 1] : undefined
+      const r = await inspect(snapshot, shot, round, job.options, dom, prev)
       const value = score(r)
       history.push({
         round: i,
@@ -160,7 +168,9 @@ export async function loop(file: string) {
         'Reference: ' + snapshot,
         'Render: ' + shot,
         'Heatmap: ' + paths.heatmap,
-        feedback(r),
+        'Triptych: ' + paths.triptych,
+        ...(fs.existsSync(paths.overlay) ? ['Overlay: ' + paths.overlay] : []),
+        feedback(r, prev),
       ].join('\n')
       fs.writeFileSync(path.join(round, 'task.md'), prompt)
       if (!job.fix) return finish('awaiting-agent')
