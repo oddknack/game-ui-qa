@@ -28,10 +28,10 @@
     "sharp": "0.35.6"
   },
   "devDependencies": {
-    "@types/node": "^22.20.8",
+    "@types/node": "^26.6.12",
     "esbuild": "0.28.2",
     "prettier": "3.10.3",
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   },
   "packageManager": "pnpm@11.5.1"
 }
