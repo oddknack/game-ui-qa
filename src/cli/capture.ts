@@ -458,13 +458,14 @@ export async function captureWithBrowser(
           if (r.height <= 112 || r.width / Math.max(1, r.height) >= 1.65) {
             type IconPart = { tag: string; left: number; right: number; cx: number }
             const icons: IconPart[] = []
-            // A compact, evenly spaced row of repeated stars in a nested
-            // wrapper is one rating indicator. Keep overlapping duplicates.
+            // A compact row of repeated stars in a nested
+            // wrapper may have a slightly lifted, scaled center star.
+            // Require separate silhouettes, even after transforms.
             const ratings = new Set<Element>()
             for (const group of btn.querySelectorAll('div,span')) {
               const members = Array.from(group.children)
               if (
-                members.length < 2 ||
+                members.length < 3 ||
                 !members.every((el) => el instanceof HTMLImageElement && isVisible(el))
               )
                 continue
@@ -481,11 +482,11 @@ export async function captureWithBrowser(
               if (
                 boxes.every(
                   (b, i) =>
-                    Math.abs(b.width - first.width) < 1 &&
-                    Math.abs(b.height - first.height) < 1 &&
-                    Math.abs(b.top - first.top) < 1 &&
+                    Math.abs(b.width - first.width) <= first.width * 0.12 &&
+                    Math.abs(b.height - first.height) <= first.height * 0.12 &&
+                    Math.abs(b.top - first.top) <= first.height * 0.25 &&
                     (!i ||
-                      (b.left >= boxes[i - 1].right - 1 &&
+                      (b.left >= boxes[i - 1].right - 0.5 &&
                         b.left - boxes[i - 1].right <= first.width / 2)),
                 )
               ) {

@@ -369,7 +369,7 @@ test('v0.5.0 DOM audit catches text-bleed, duplicate-icon, unexpected-wrap, bake
         #row{position:absolute;left:10px;top:320px;width:360px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
         #row button{height:48px}
       </style></head><body>
-        <button id="rating" style="width:90px;height:60px"><span>3</span><span style="display:flex"><img width="16" height="16" src="${iconSvg}"/><img width="16" height="16" src="${iconSvg}"/><img width="16" height="16" src="${iconSvg}"/></span></button>
+        <button id="rating" style="width:90px;height:60px"><span>3</span><span style="display:flex;gap:2px"><img width="16" height="16" src="${iconSvg}"/><img style="transform:translateY(-3px) scale(1.08)" width="16" height="16" src="${iconSvg}"/><img width="16" height="16" src="${iconSvg}"/></span></button>
         <div id="pill"><span>Seen 0 / 12</span></div>
         <button id="cta"><span>Equip</span><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 8l4 4 8-8" stroke="#221" fill="none"/></svg></button>
         <div id="row"><button>A</button><button>B</button><button>C</button><button style="grid-row:2">D</button></div>
@@ -393,6 +393,7 @@ test('v0.5.0 DOM audit catches text-bleed, duplicate-icon, unexpected-wrap, bake
       <button id="dupBtn"><img src="${iconSvg}" alt="" /><span>Replay</span></button>
       <div id="bakedSlot">Case 01 Donut</div>
       <div id="wrapRow"><button>One</button><button>Two</button><button>Three</button><button>Four</button></div>
+      <button id="overlap" style="position:absolute;top:420px;width:72px;height:50px"><span style="display:flex"><img width="16" height="16" src="${iconSvg}"/><img style="margin-left:-8px" width="16" height="16" src="${iconSvg}"/><img width="16" height="16" src="${iconSvg}"/></span></button>
       <button id="jumpBtn">Rewind</button>
     </body></html>`)
   })
@@ -431,7 +432,9 @@ test('v0.5.0 DOM audit catches text-bleed, duplicate-icon, unexpected-wrap, bake
   const kinds = new Set(badSnap.audit.issues.map((i) => i.kind))
   assert.ok(kinds.has('text-bleed'), 'missing text-bleed: ' + JSON.stringify(badSnap.audit.issues))
   assert.ok(
-    kinds.has('duplicate-icon'),
+    ['#dupBtn', '#overlap'].every((id) =>
+      badSnap.audit.issues.some((i) => i.kind === 'duplicate-icon' && i.selector === id),
+    ),
     'missing duplicate-icon: ' + JSON.stringify(badSnap.audit.issues),
   )
   assert.ok(
