@@ -2,6 +2,8 @@
 
 [简体中文](README.zh-CN.md) · [Download the offline viewer](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html) · [Agent guide](AGENTS.md) · [CLI and job reference](docs/reference.md)
 
+[v0.6.0](docs/releases/v0.6.0.md) · For live screens, use [reproducible frames](#reproducible-game-frames) with the CLI. [Game UI Compiler v0.2.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.2.0) can drive the suite, mount generated layers through a project adapter and rerun failed checks.
+
 [![CI and release](https://github.com/oddknack/game-ui-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/oddknack/game-ui-qa/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/oddknack/game-ui-qa)](https://github.com/oddknack/game-ui-qa/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)

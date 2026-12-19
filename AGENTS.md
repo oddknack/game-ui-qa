@@ -129,3 +129,9 @@ Repeat for each viewport, locale and saved state required by the host project. R
 Use pnpm and strict TypeScript in src, scripts and test. Keep code, comments and CLI messages in English. Update both READMEs for interface changes. Use synthetic fixtures. Run `pnpm verify` and `pnpm demo`. See [Contributing](CONTRIBUTING.md) for release rules.
 
 For moving scenes, use per-screen frame settings as documented in README. Supply a deterministic fixture and separate design reference. Verify the frame receipt in summary.json and repeat each view. Keep clock, seed and interaction timing fixed throughout repairs. Compare neutral frames separately from hover and pressed states.
+
+### Dynamic handoff · 动态验收交接
+
+Use QA v0.6.0 with Compiler v0.2.0. Run `pnpm qa suite manifest.json runs/check-01` in a fresh directory. Verify the summary contains every expected ID, viewport and requested frame. Require coverage equal to frame, successful audits, no runtime errors and unchanged reference hashes for full-screen claims. Report changedPct and mean separately. Exit 1 requires review. Exit 2 requires fixing execution before evaluating the design.
+
+先运行[离线示例](docs/releases/v0.6.0.md)。动态验收使用独立的测试存档、冻结参考和相同的时钟参数。每次输出到新目录。逐行核对 summary.json 中的编号、视口、定帧回执、审计结果和参考哈希。仅 coverage 为 frame 的完整画面可计入整屏验收。分别报告变化像素占比、平均色差和失败项。返回码 1 时复核差异，返回码 2 时先排查执行错误。修复后复测同一份清单，不得用实测图覆盖设计稿。

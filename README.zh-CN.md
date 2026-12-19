@@ -2,6 +2,8 @@
 
 [English](README.md) · [下载离线工具](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html) · [Agent 操作手册](AGENTS.md) · [命令与配置](docs/reference.md)
 
+[v0.6.0](docs/releases/v0.6.0.md) · 动态页面可用 CLI [定帧采样](#动态页面定帧)。[Game UI Compiler v0.2.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.2.0) 可以调用批量验收，通过项目适配器挂载图层并复测失败项。
+
 输入设计稿和实际运行截图，自动找出差异最大的区域，输出热图、坐标和修复单。适用于游戏 HUD、网页、原生应用截图和其他静态渲染结果。
 
 例如，按钮自身可能是正圆，但控制台底图被拉伸，按钮外圈就会变成椭圆。下面的示例将两层分开检测。外圈约为 232 × 324 像素，内键为 164 × 164 像素。

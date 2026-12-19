@@ -118,3 +118,7 @@ Substitutions include `{root}` (job directory), `{round}` (round directory), `{a
 ## Stop conditions
 
 A successful run returns 0. Status awaiting-agent, unchanged, stalled or limit returns 1. Unchanged means a repeated failed screenshot digest, together with the DOM digest when layout or audit checks are required. Stalled means two successive attempts did not improve the best maximum normalized error. A zero limit uses a small denominator for scoring only. A size mismatch under exactSize contributes a score of 2. A low-confidence shape contributes 100. A nonzero command exit, timeout, missing capture, invalid configuration or protected-file change returns 2. Inspect the logs in the reported directory. Early configuration errors may precede directory creation. No automatic rollback is performed.
+
+## Suite frame capture
+
+Each screen may supply a [frame object](../README.md#reproducible-game-frames). Set epochMs to a UTC timestamp in integer milliseconds (at least 60000), seed to an unsigned 32-bit integer and advanceMs to an integer from 0 to 30000. Optional stepMs uses the same range and defaults to zero. Optional boot is a selector that must attach before timed clicks. The simulated time advances by stepMs per click plus advanceMs. The host enforces real-time resource deadlines. Check items[].frame in summary.json before comparing runs. Worker clocks and remote content require independent fixtures.
