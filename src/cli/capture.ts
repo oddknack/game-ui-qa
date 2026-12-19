@@ -1,4 +1,4 @@
-import { chromium, type Browser } from 'playwright'
+import { chromium, type Browser, type Page, type Request } from 'playwright'
 import fs from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -124,6 +124,35 @@ export function validateViewport(width: number, height: number, dpr: number) {
   if (!Number.isFinite(dpr) || dpr < 1 || dpr > 3) throw Error('dpr must be between 1 and 3')
 }
 
+// CSS images requested by a scene transition are not part of document.images.
+// Track visual resources only. Polling APIs and analytics must not delay capture.
+function visualAssets(page: Page) {
+  const pending = new Set<Request>()
+  page.on('request', (req) => {
+    if (['image', 'font', 'stylesheet'].includes(req.resourceType())) pending.add(req)
+  })
+  const finish = (req: Request) => {
+    pending.delete(req)
+  }
+  page.on('requestfinished', finish)
+  page.on('requestfailed', finish)
+  return async (budget: number) => {
+    const deadline = Date.now() + budget
+    do {
+      while (pending.size && Date.now() < deadline) await page.waitForTimeout(20)
+      if (pending.size)
+        throw Error('Visual resources still loading at capture deadline: ' + pending.size)
+      // Flush style changes that can start further background requests.
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      )
+    } while (pending.size)
+  }
+}
+
 export async function captureWithBrowser(
   browser: Browser,
   url: URL,
@@ -163,6 +192,7 @@ export async function captureWithBrowser(
   const brokenAssets: { url: string; detail: string }[] = []
   try {
     const page = await context.newPage()
+    const waitForAssets = visualAssets(page)
     page.setDefaultTimeout(timeoutMs)
     page.on('pageerror', (err) => {
       if (runtimeErrors.length < 50) runtimeErrors.push('pageerror: ' + err.message)
@@ -222,30 +252,30 @@ export async function captureWithBrowser(
       }
       throw Error(extras.length ? base + '\n' + extras.join('\n') : base)
     }
-    await page.evaluate(
-      async (imgBudgetMs: number) => {
-        await document.fonts.ready
-        const imgs = Array.from(document.querySelectorAll('img')).filter((img) => {
-          const r = img.getBoundingClientRect()
-          return r.width > 0.5 && r.height > 0.5
-        })
-        await Promise.race([
-          Promise.all(
-            imgs.map((img) =>
-              img.complete
-                ? img.decode?.().catch(() => {})
-                : new Promise<void>((resolve) => {
-                    img.addEventListener('load', () => resolve(), { once: true })
-                    img.addEventListener('error', () => resolve(), { once: true })
-                  }),
-            ),
-          ),
-          new Promise<void>((resolve) => setTimeout(resolve, imgBudgetMs)),
-        ])
-      },
-      Math.min(timeoutMs, 3000),
-    )
     if (waitMs > 0) await page.waitForTimeout(waitMs)
+    await waitForAssets(timeoutMs)
+    await page.evaluate(async (imgBudgetMs: number) => {
+      const imgs = Array.from(document.querySelectorAll('img')).filter((img) => {
+        const r = img.getBoundingClientRect()
+        return r.width > 0.5 && r.height > 0.5
+      })
+      await Promise.race([
+        Promise.all([
+          document.fonts.ready,
+          ...imgs.map((img) =>
+            img.complete
+              ? img.decode?.().catch(() => {})
+              : new Promise<void>((resolve) => {
+                  img.addEventListener('load', () => resolve(), { once: true })
+                  img.addEventListener('error', () => resolve(), { once: true })
+                }),
+          ),
+        ]),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(Error('Timed out decoding visible assets')), imgBudgetMs),
+        ),
+      ])
+    }, timeoutMs)
     const png = await page.screenshot({ animations: 'disabled', caret: 'hide', fullPage: false })
     await writeFile(file, png, { flag: options.overwrite ? 'w' : 'wx' })
 

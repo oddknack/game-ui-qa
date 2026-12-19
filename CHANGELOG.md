@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Wait for pending scene assets after clicks and stop before saving screenshots when resources stall.
+
 - Suggest separate control offsets within disjoint regions and enforce optional per-axis overflow contracts.
 
 - Add offline suite triage with capture contracts, separate frame goals, missing-screen detection, named regressions and JSON repair queues.

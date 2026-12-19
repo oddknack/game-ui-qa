@@ -469,3 +469,42 @@ test('v0.5.0 DOM audit catches text-bleed, duplicate-icon, unexpected-wrap, bake
     'missing press-shift: ' + JSON.stringify(badSnap.audit.issues),
   )
 })
+
+test('capture waits for CSS backgrounds requested after a click and rejects stalled assets', async (t) => {
+  const server = createServer((req, res) => {
+    if (req.url === '/pending.svg') return
+    if (req.url === '/tile.svg') {
+      res.setHeader('Content-Type', 'image/svg+xml')
+      setTimeout(
+        () =>
+          res.end(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#00cc44"/></svg>',
+          ),
+        380,
+      )
+      return
+    }
+    res.setHeader('Content-Type', 'text/html')
+    res.end(`<button id="go" onclick="document.body.className='loaded'">Play</button>
+     <style>.loaded {background:url(/${req.url === '/stall' ? 'pending' : 'tile'}.svg)}</style>`)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  const addr = server.address()
+  assert.ok(addr && typeof addr !== 'string')
+  const base = 'http://127.0.0.1:' + addr.port
+  const dir = await fs.mkdtemp(path.join(tmpdir(), 'css-paint-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'scene.png')
+  await capture(base, 240, 400, file, '.loaded', { clicks: ['#go'] })
+  assert.deepEqual(Array.from((await decode(file)).data.slice(-4)), [0, 204, 68, 255])
+  const failed = path.join(dir, 'unfinished.png')
+  await assert.rejects(
+    capture(base + '/stall', 240, 400, failed, '.loaded', { clicks: ['#go'], timeoutMs: 1200 }),
+    /Visual resources still loading/,
+  )
+  await assert.rejects(fs.access(failed), /ENOENT/)
+})

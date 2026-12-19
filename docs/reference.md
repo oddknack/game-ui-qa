@@ -11,6 +11,8 @@ The examples assume a built checkout. Prefix commands with `pnpm qa` or `node di
 - `loop JOB.json` executes a trusted job. See [the agent guide](../AGENTS.md).
 - `--version` / `-v` prints the CLI version.
 
+Capture tracks in-flight image, font and stylesheet requests, including CSS backgrounds requested after navigation. After the ready selector and requested delay it waits up to the capture timeout for visual requests to drain and two animation frames to paint, then applies the timeout to font and image readiness. Timeouts abort before saving a PNG. Completed HTTP failures still require DOM audit. Application timers and future requests need an explicit readiness signal.
+
 ## Scan options
 
 ```json

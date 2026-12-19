@@ -50,6 +50,8 @@ pnpm qa check rules.json render.png
 
 Exit codes are **0** for success, **1** for a mismatch or unresolved review, and **2** for an operational error. Add `--strict` to `scan` to require equal dimensions and zero visible pixel differences. See [measurement details](docs/reference.md) for defaults and limitations.
 
+After clicks, capture waits for visual requests including CSS backgrounds, then checks fonts and visible image readiness. A stalled asset times out before a screenshot is written. Choose a ready selector that uniquely identifies the final screen. Use `--wait-ms` for delayed state changes.
+
 ## Catch thin seams and clipped controls
 
 ```sh
