@@ -330,7 +330,16 @@ export async function captureWithBrowser(
           const el = document.querySelector(sel)
           if (!el) continue
           const r = el.getBoundingClientRect()
+          const cs = getComputedStyle(el)
           const info: DomRectInfo = {
+            typography: {
+              fontFamily: cs.fontFamily,
+              fontWeight: cs.fontWeight,
+              fontSize: cs.fontSize,
+              lineHeight: cs.lineHeight,
+              letterSpacing: cs.letterSpacing,
+              webkitTextStrokeWidth: cs.webkitTextStrokeWidth,
+            },
             selector: sel,
             box: [round1(r.x), round1(r.y), round1(r.width), round1(r.height)],
             visible: isVisible(el),

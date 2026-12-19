@@ -102,7 +102,17 @@ export interface ComponentFinding {
   status: 'pass' | 'fail'
   note?: string
 }
+export const typographyKeys = [
+  'fontFamily',
+  'fontWeight',
+  'fontSize',
+  'lineHeight',
+  'letterSpacing',
+  'webkitTextStrokeWidth',
+] as const
+export type Typography = Record<(typeof typographyKeys)[number], string>
 export interface LayoutElementSpec {
+  typography?: Partial<Typography>
   id: string
   selector: string
   box: Box
@@ -192,6 +202,7 @@ export interface Report {
   alignmentHint?: AlignmentHint
 }
 export interface DomRectInfo {
+  typography?: Typography
   selector: string
   box: Box
   visible: boolean

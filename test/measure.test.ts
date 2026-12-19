@@ -12,7 +12,12 @@ import {
 } from '../src/core/regions.js'
 import { buildTriptych, renderCirclesOverlay } from '../src/core/overlay.js'
 import { backdropFindingsToIssues, detectBakedTextLeaks } from '../src/core/backdrop.js'
-import { buildLayoutFromDom, renderLayoutOverlay, validateLayout } from '../src/core/layout.js'
+import {
+  validateLayoutSchema,
+  buildLayoutFromDom,
+  renderLayoutOverlay,
+  validateLayout,
+} from '../src/core/layout.js'
 import { fixture, samplePlan } from '../src/core/fixture.js'
 import { feedback } from '../src/cli/report.js'
 import { formatSuiteGalleryHtml } from '../src/cli/gallery.js'
@@ -571,6 +576,32 @@ test('buildLayoutFromDom, validateLayout, and renderLayoutOverlay enforce design
   assert.equal(layout.elements.length, 2)
   const exact = validateLayout(layout, dom)
   assert.ok(exact.every((f) => f.status === 'pass' && f.maxError <= 1))
+
+  const locked = validateLayoutSchema({
+    ...layout,
+    elements: [{ ...layout.elements[0], typography: { fontWeight: '700' } }],
+  })
+  assert.match(validateLayout(locked, dom)[0].note!, /no evidence/)
+  const badge = dom.elements[layout.elements[0].selector]
+  badge.typography = {
+    fontSize: '14px',
+    fontFamily: 'sans-serif',
+    fontWeight: '700',
+    letterSpacing: '1px',
+    lineHeight: '18px',
+    webkitTextStrokeWidth: '0.5px',
+  }
+  assert.equal(validateLayout(locked, dom)[0].status, 'pass')
+  badge.typography.fontWeight = '400'
+  assert.match(validateLayout(locked, dom)[0].note!, /fontWeight expected 700 but observed 400/)
+  assert.throws(
+    () =>
+      validateLayoutSchema({
+        ...layout,
+        elements: [{ ...layout.elements[0], typography: { weight: 400 } }],
+      }),
+    /Invalid typography/,
+  )
 
   // Shift #cta down by 12 design px -> must fail with drift note
   const shiftedDom: DomSnapshot = {

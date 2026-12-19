@@ -1,3 +1,4 @@
+import { typographyKeys } from './types.js'
 import type {
   Box,
   DomSnapshot,
@@ -48,6 +49,21 @@ export function validateLayoutSchema(raw: unknown): ScreenLayout {
       Number(item.box[3]) < 1
     )
       throw Error('Invalid box for layout element ' + item.id)
+    const style = item.typography
+    if (
+      style !== undefined &&
+      (!style ||
+        typeof style !== 'object' ||
+        !Object.keys(style).length ||
+        Object.entries(style).some(
+          ([k, v]) =>
+            !typographyKeys.some((key) => key === k) ||
+            typeof v !== 'string' ||
+            !v.trim() ||
+            /[\r\n]/.test(v),
+        ))
+    )
+      throw Error('Invalid typography for layout element ' + item.id)
   }
   return obj as unknown as ScreenLayout
 }
@@ -167,8 +183,16 @@ export function validateLayout(layout: ScreenLayout, dom: DomSnapshot): LayoutFi
     const dwErr = Math.round((actual[2] - spec.box[2]) * 10) / 10
     const dhErr = Math.round((actual[3] - spec.box[3]) * 10) / 10
     const maxError = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dwErr), Math.abs(dhErr))
-    const pass = maxError <= tol
+    const notes: string[] = []
+    for (const key of typographyKeys) {
+      const expected = spec.typography?.[key]
+      const observed = found.typography?.[key]
+      if (expected !== undefined && observed !== expected)
+        notes.push(key + ' expected ' + expected + ' but observed ' + (observed ?? 'no evidence'))
+    }
     const fmt = (n: number) => (n > 0 ? '+' + n : String(n))
+    if (maxError > tol)
+      notes.unshift(`drift dx=${fmt(dx)} dy=${fmt(dy)} dw=${fmt(dwErr)} dh=${fmt(dhErr)}`)
     findings.push({
       id: spec.id,
       selector: spec.selector,
@@ -180,10 +204,8 @@ export function validateLayout(layout: ScreenLayout, dom: DomSnapshot): LayoutFi
       dh: dhErr,
       maxError: Math.round(maxError * 10) / 10,
       tolerance: tol,
-      status: pass ? 'pass' : 'fail',
-      note: pass
-        ? undefined
-        : `drift dx=${fmt(dx)} dy=${fmt(dy)} dw=${fmt(dwErr)} dh=${fmt(dhErr)}`,
+      status: notes.length ? 'fail' : 'pass',
+      note: notes.join(', ') || undefined,
     })
   }
   return findings

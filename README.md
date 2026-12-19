@@ -72,6 +72,8 @@ Copy [the example plan](examples/details.json). Set its size to the exact refere
 pnpm qa scan reference.png actual.png report-detail --rules examples/details.json
 ```
 
+For web views, lock the expected computed CSS with `"typography": {"fontWeight": "700"}` on a layout element. See [typography](docs/reference.md#computed-typography).
+
 Open `details.png` to locate missing signal in cyan and extra signal in red. Inspect `report.json` for edge mismatch, estimated stroke widths and the center and energy of highlights. Compare the same text, size and state. Low reference signal requires review. Each rule can block a pass even when the mean error is small. See [measurement details](docs/reference.md#reference-detail-rules).
 
 ## Connect an agent

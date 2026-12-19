@@ -88,7 +88,7 @@ test('capture supports localStorage, DOM audit, pseudo-element boxes and multi-v
       #host{position:relative;width:390px;height:120px}
       #host::after{content:"";position:absolute;left:260px;top:10px;width:100px;height:100px;border-radius:50%;background:#d8a348}
       #tiny{width:30px;height:30px}
-      #ok{width:48px;height:48px}
+      #ok{width:48px;height:48px;font:700 14px/18px sans-serif;letter-spacing:1px;-webkit-text-stroke:0.5px red}
       #clip{display:block;width:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     </style></head><body>
       <div style="height:40px;overflow:hidden;position:relative">
@@ -127,6 +127,14 @@ test('capture supports localStorage, DOM audit, pseudo-element boxes and multi-v
   assert.equal(snap.elements['#gone'].visible, false)
   assert.equal(snap.elements['#half'].intersectionRatio, 0.5)
   assert.equal(snap.elements['#ok'].intersectionRatio, 1)
+  assert.deepEqual(snap.elements['#ok'].typography, {
+    fontSize: '14px',
+    fontFamily: 'sans-serif',
+    fontWeight: '700',
+    letterSpacing: '1px',
+    lineHeight: '18px',
+    webkitTextStrokeWidth: '0.5px',
+  })
   assert.deepEqual(
     snap.audit.issues.filter((i) => i.kind === 'clipped').map((i) => i.selector),
     ['#gone', '#half', 'div#half', '#inactive', '#missing'],
