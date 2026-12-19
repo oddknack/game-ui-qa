@@ -79,6 +79,17 @@ pnpm qa scan reference.png actual.png report-detail --rules examples/details.jso
 
 提供布局文件后，`report.json` 中的 `contributions` 会按每个区域对整图平均误差贡献的百分点排序。小图标的局部误差可能很高，但偏移的面板对整页的影响可能更大。先读 `feedback.md`，再对照叠图。未被布局框覆盖的像素归入 ID 为 null 的区域。重叠区域的计算方式见[参考文档](docs/reference.md)。
 
+## 对照两次批量检测
+
+```sh
+game-ui-qa suite screens.json runs/before
+# 保持参考图与测试条件不变，修复游戏后再跑一次。
+game-ui-qa suite screens.json runs/after
+game-ui-qa triage runs/after/summary.json --baseline runs/before/summary.json --goal-mean 5
+```
+
+追加 `--json` 可让 AI 读取修复队列。省略 `--baseline` 可以只分析一轮。请使用当前版本新采集的报告。批量检测退出码为 1 时仍应保留报告。整图目标独立统计，原有严格检查继续生效。缺页、条件变化、局部检测和缺图的处理见[对照规则](docs/reference.md#suite-triage)。
+
 ## 让 AI 自动修复
 
 ```sh

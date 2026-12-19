@@ -334,6 +334,25 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
   assert.equal(evidence.audit.status, 'pass')
   assert.equal(passSummary.status, 'pass')
   assert.equal(passSummary.items[0].mean, 0)
+  assert.equal(passSummary.items[0].coverage, 'frame')
+  assert.equal(summary.items[1].coverage, 'no-reference')
+  assert.equal(passSummary.items[0].contractId, summary.items[0].contractId)
+  assert.match(passSummary.items[0].contractId!, /^[0-9a-f]{64}$/)
+  const updated = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
+  updated.screens[0].storage = { save: 'alternate-fixture' }
+  updated.screens[0].ignore = [[0, 0, 2, 2]]
+  await fs.writeFile(manifestPath, JSON.stringify(updated))
+  const rerun = await runSuite(manifestPath, path.join(dir, 'alt'), { only: ['clean-match'] })
+  assert.equal(rerun.items[0].coverage, 'partial')
+  assert.notEqual(rerun.items[0].contractId, summary.items[0].contractId)
+  assert.ok(!JSON.stringify(rerun).includes('alternate-fixture'))
+  await assert.rejects(
+    runSuite(manifestPath, suiteOut, { only: ['clean-match', 'unknown'] }),
+    /Unknown screen/,
+  )
+  updated.screens[1].id = 'CLEAN-MATCH'
+  await fs.writeFile(manifestPath, JSON.stringify(updated))
+  await assert.rejects(runSuite(manifestPath, suiteOut), /Duplicate output/)
   const md = await fs.readFile(path.join(dir, 'only', 'summary.md'), 'utf8')
   assert.match(md, /Seam candidates/)
   assert.match(md, /\| clean-match \| 390x600 \| pass \| 0% \| 0% \| - \| - \| - \| pass \|/)

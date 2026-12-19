@@ -11,6 +11,7 @@ import type { Box, DomSnapshot, Options, ScreenLayout, Size } from '../core/type
 import { decode, saveImage } from './images.js'
 import { loop } from './loop.js'
 import { capture, captureBatch, type CaptureOptions } from './capture.js'
+import { formatTriage, triage } from './triage.js'
 import { formatSuiteMarkdown, runSuite } from './suite.js'
 
 const help = `game-ui-qa
@@ -28,6 +29,7 @@ const help = `game-ui-qa
           [--single-row-selectors s1,s2] [--overwrite]
   capture <local-url> --viewports w1xh1,w2xh2 --out-dir <dir> [--ready selector] [capture flags]
   suite <manifest.json> <out-dir> [--only id1,id2] [--overwrite]
+  triage <summary.json> --goal-mean pct [--baseline previous/summary.json] [--json]
   loop <trusted-job.json>
   --version | -v
 
@@ -354,6 +356,31 @@ async function main([action, ...args]: string[]) {
       return snap.audit.status === 'pass' ? 0 : 1
     }
     return 0
+  }
+  if (action === 'triage') {
+    const { pos, values, bools } = splitFlags(
+      args,
+      new Set(['--goal-mean', '--baseline']),
+      new Set(['--json']),
+    )
+    const goal = values.get('--goal-mean') ?? [],
+      base = values.get('--baseline') ?? []
+    if (
+      pos.length !== 1 ||
+      goal.length !== 1 ||
+      !goal[0].trim() ||
+      base.length > 1 ||
+      (base.length && !base[0])
+    )
+      throw Error(help)
+    const read = async (file: string) => JSON.parse(await fs.readFile(file, 'utf8'))
+    const result = triage(
+      await read(pos[0]),
+      Number(goal[0]),
+      base.length ? await read(base[0]) : undefined,
+    )
+    console.log(bools.has('--json') ? JSON.stringify(result, null, 2) : formatTriage(result))
+    return result.status === 'pass' ? 0 : result.status === 'blocked' ? 2 : 1
   }
   if (action === 'suite') {
     const { pos, values, bools } = splitFlags(args, new Set(['--only']), new Set(['--overwrite']))

@@ -304,6 +304,10 @@ export interface SuiteManifest {
   screens: SuiteScreen[]
 }
 export interface SuiteItemResult {
+  contractId?: string
+  coverage?: 'frame' | 'partial' | 'no-reference'
+  failures?: string[]
+  hotspots?: Contribution[]
   id: string
   viewport: Size
   status: 'pass' | 'fail' | 'error'

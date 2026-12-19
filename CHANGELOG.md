@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add offline suite triage with capture contracts, separate frame goals, missing-screen detection, named regressions and JSON repair queues.
+
 - Rank disjoint layout regions by contribution to the frame mean in reports and agent feedback.
 
 - Check reserved space between specified layout elements with `avoidOverlapWith`.

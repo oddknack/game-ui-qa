@@ -35,6 +35,15 @@ A scan with a layout reports `contributions`, sorted by descending `framePoints`
 
 `pixels` counts active samples and `mean` is the local percentage error. `framePoints` equals the local mean times the fraction of active pixels in the region. Entries sum to the scan mean before rounding. `sharePct` is the fraction of total error expressed as a percentage, or zero for a perfect match. The partition follows the scan's sampling and exclusions. It leaves scores, thresholds and exit codes unchanged.
 
+## Suite triage
+
+`triage current/summary.json --goal-mean 5 [--baseline previous/summary.json] [--json]` is an offline command. It reads summary files only. Generate each run in a fresh directory. Keep the same selection for both runs. Review output is sorted by blocked comparisons, regressions, DOM failures, frames over goal and remaining failures. Each JSON row includes new and cleared failure labels and the top four active layout regions when available.
+
+- Only complete reference scans count toward the goal. A crop, mask or nonzero shift makes a scan partial. Audits without a reference are unscored. Goal counts describe the current run even for added or changed cases. Deltas are percentage points and require a matching pair.
+- A contract digest covers browser version, capture settings including storage, resolved route, viewport, layout, rules and reference bytes. Local preview ports may differ. Keep the same OS, installed fonts, dynamic state and time conditions. The digest cannot verify these. Object key order can cause a conservative mismatch. Store trusted summaries with the approved fixtures.
+- Any increase in reported frame mean, newly failed named check or lost pass flags a regression. Inspect tiny fluctuations by repeating the capture. Do not silently ignore them. A stable set of failure names cannot prove a failed check has the same severity. Inspect per-screen evidence.
+- Exit 0 requires complete, passing, in-goal frames and no regressions. Exit 1 requests review. Exit 2 indicates incompatible or missing rows, capture faults or invalid input. Older reports require recapture. Never compare only the intersection of two screen sets.
+
 ## Detail checks
 
 - `scan --seams 70,3` corresponds to `"seams": {"minLength": 70, "contrast": 3}` in scan options, loop options or a suite screen with a reference. Both images must have equal dimensions. At each horizontal or vertical boundary subtract the reference's adjacent-pixel difference from the render's using the same alpha-aware metric. A consecutive run meeting the contrast threshold (greater than zero, at most 255) and minimum length (integer at least 2) fails independently of mean and peak. Both neighbors must be inside the ROI and unmasked. The check uses original coordinates even with shift tolerance. The report counts all runs and lists up to twelve longest two-pixel-wide boundary strips. A one-pixel line can produce two boundaries.

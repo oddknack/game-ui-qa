@@ -80,6 +80,17 @@ Open `details.png` to locate missing signal in cyan and extra signal in red. Ins
 
 Supply a layout. In `report.json`, `contributions` ranks regions by percentage points of the frame mean. A small icon with a high local error can contribute less than a shifted panel. Start with `feedback.md` and inspect the overlay. Uncovered pixels appear under a null ID. The [reference](docs/reference.md) explains overlapping boxes.
 
+## Compare two suite runs
+
+```sh
+game-ui-qa suite screens.json runs/before
+# Repair the game, keeping the approved fixtures unchanged.
+game-ui-qa suite screens.json runs/after
+game-ui-qa triage runs/after/summary.json --baseline runs/before/summary.json --goal-mean 5
+```
+
+Add `--json` for an agent queue. Omit `--baseline` to prioritize a single run. Use summaries captured by this version. Keep reports even when a suite returns 1. A goal never relaxes strict checks. The [comparison rules](docs/reference.md#suite-triage) explain how to handle missing screens, changed inputs, partial scans and captures without references.
+
 ## Connect an agent
 
 ```sh

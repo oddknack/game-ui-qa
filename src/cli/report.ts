@@ -11,7 +11,7 @@ import { renderDetailMap } from '../core/details.js'
 import { scan } from '../core/scan.js'
 import { buildTriptych, renderCirclesOverlay } from '../core/overlay.js'
 import { renderLayoutOverlay, validateLayout } from '../core/layout.js'
-import { decode, saveImage } from './images.js'
+import { decode, decodeBuffer, saveImage } from './images.js'
 
 export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspect'>) {
   const lines = [
@@ -187,7 +187,7 @@ interface InspectionContext {
   requireAudit?: boolean
 }
 export async function inspect(
-  target: string,
+  target: string | Buffer,
   actual: string,
   out: string,
   options: Options = {},
@@ -210,7 +210,7 @@ export async function inspect(
       dom.audit.status !== (dom.audit.issues.length ? 'fail' : 'pass'))
   )
     throw Error('Expected a consistent DOM audit in {dom}')
-  const a = await decode(target),
+  const a = typeof target === 'string' ? await decode(target) : await decodeBuffer(target),
     b = await decode(actual)
   const domIgnores = ignoreBoxesFromDom(dom, ignoreSelectors, [a.width, a.height], ignorePad)
   const scanOptions: Options = domIgnores.length

@@ -114,6 +114,8 @@ Run `pnpm qa loop ../job.json` from the tool root. For another model replace the
 
 When a layout is present, rank repairs by contributions[].framePoints. Inspect null-ID regions for missing coverage. Confirm each cause visually before editing. Never mask a high contributor to lower the score.
 
+Run triage with --goal-mean and --json after each suite. Pass --baseline with the original summary for the same screens. Resolve blocked comparisons before interpreting deltas. Fix new failures before optimizing remaining hotspots. Keep the original baseline and report unscored rows separately.
+
 ## 5. Close out
 
 Repeat for each viewport, locale and saved state required by the host project. Report observed metrics, remaining differences, functional tests, evidence locations and untested devices. Distinguish browser emulation from hardware. A pass applies to the configured thresholds. Claim exact visible fidelity only after a strict same-size comparison. Do not commit, publish or deploy a target app unless separately authorized.

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { chromium } from 'playwright'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -74,6 +75,7 @@ function validateManifest(manifest: SuiteManifest) {
     throw Error('Suite manifest must contain a non-empty screens array')
   if (manifest.screens.length > 100) throw Error('Suite manifest allows at most 100 screens')
   const seen = new Set<string>()
+  const outputs = new Set<string>()
   for (const s of manifest.screens) {
     if (typeof s.id !== 'string' || !SAFE_ID.test(s.id) || s.id === '.' || s.id === '..')
       throw Error('Invalid screen id: ' + String(s.id))
@@ -81,7 +83,13 @@ function validateManifest(manifest: SuiteManifest) {
     seen.add(s.id)
     resolveScreenUrl(s.url, manifest.baseUrl)
     const dpr = s.dpr ?? manifest.dpr ?? 1
-    for (const [w, h] of resolveViewports(s, manifest.viewport)) validateViewport(w, h, dpr)
+    const sizes = resolveViewports(s, manifest.viewport)
+    for (const [w, h] of sizes) {
+      validateViewport(w, h, dpr)
+      const slug = (sizes.length > 1 ? s.id + '-' + w + 'x' + h : s.id).toLowerCase()
+      if (outputs.has(slug)) throw Error('Duplicate output directory: ' + slug)
+      outputs.add(slug)
+    }
   }
 }
 
@@ -141,6 +149,9 @@ export async function runSuite(
   validateManifest(manifest)
   const manifestDir = path.dirname(path.resolve(manifestPath))
   const onlySet = options.only?.length ? new Set(options.only) : null
+  if (onlySet && [...onlySet].some((id) => !manifest.screens.some((s) => s.id === id)))
+    throw Error('Unknown screen in --only filter')
+  const { screens: _screens, baseUrl: _base, ...defaults } = manifest
   const screens = onlySet ? manifest.screens.filter((s) => onlySet.has(s.id)) : manifest.screens
   if (!screens.length) throw Error('No screens matched --only filter')
 
@@ -193,6 +204,35 @@ export async function runSuite(
           reportDir: itemDir,
         }
         try {
+          const ref = refPath ? await fs.readFile(refPath) : undefined
+          const hash = createHash('sha256')
+          hash.update(
+            JSON.stringify({
+              version: 1,
+              browser: browser.version(),
+              defaults,
+              screen: {
+                ...screen,
+                url: url.protocol + '//' + url.hostname + url.pathname + url.search + url.hash,
+                reference: !!ref,
+                rules: plan,
+                layout,
+              },
+              vp,
+            }),
+          )
+          if (ref) hash.update(ref)
+          item.contractId = hash.digest('hex')
+          item.coverage = !ref
+            ? 'no-reference'
+            : screen.roi ||
+                screen.ignore?.length ||
+                screen.ignoreSelectors?.length ||
+                (screen.shift ?? manifest.shift)
+              ? 'partial'
+              : 'frame'
+          const failures: string[] = []
+          item.failures = failures
           const dom = await captureWithBrowser(
             browser,
             url,
@@ -228,9 +268,12 @@ export async function runSuite(
                 .map((i) => `${i.kind}@${i.selector}: ${i.detail}`)
             }
             item.runtimeErrors = dom.errors?.length ?? 0
+            if (doAudit)
+              for (const issue of dom.audit.issues)
+                failures.push('audit:' + issue.kind + '@' + issue.selector)
             if (doAudit && dom.audit.status === 'fail') item.status = 'fail'
           }
-          if (refPath) {
+          if (ref) {
             const scanOpts: Options = {
               limits: { ...manifest.limits, ...screen.limits },
               seams: screen.seams,
@@ -240,7 +283,7 @@ export async function runSuite(
               alignSearch: screen.alignSearch ?? manifest.alignSearch,
               rules: plan,
             }
-            const report = await inspect(refPath, renderFile, itemDir, scanOpts, {
+            const report = await inspect(ref, renderFile, itemDir, scanOpts, {
               dom: dom ?? undefined,
               ignoreSelectors: screen.ignoreSelectors,
               ignorePad: screen.ignorePad,
@@ -249,6 +292,16 @@ export async function runSuite(
               layout,
               requireAudit: doAudit,
             })
+            item.hotspots = report.contributions?.filter((x) => x.framePoints > 0).slice(0, 4)
+            for (const f of report.layout ?? [])
+              if (f.status !== 'pass') failures.push('layout:' + f.id)
+            for (const f of report.components ?? [])
+              if (f.status !== 'pass') failures.push('component:' + f.selector)
+            for (const f of report.checks ?? [])
+              if (f.status !== 'pass') failures.push(f.kind + ':' + f.name)
+            if (report.seams?.count) failures.push('seams')
+            for (const key of ['mean', 'peak', 'aspect'] as const)
+              if (report[key] > report.limits[key]) failures.push(key)
             if (report.seams) item.seamCount = report.seams.count
             item.feedbackFile = path.join(itemDir, 'feedback.md')
             item.mean = report.mean
@@ -278,6 +331,7 @@ export async function runSuite(
               path.join(itemDir, 'layout-report.json'),
               JSON.stringify(lf, null, 2) + '\n',
             )
+            for (const f of lf) if (f.status !== 'pass') failures.push('layout:' + f.id)
             item.layoutTotal = lf.length
             item.layoutPassed = lf.filter((x) => x.status === 'pass').length
             if (lf.some((x) => x.status !== 'pass')) item.status = 'fail'
@@ -300,6 +354,7 @@ export async function runSuite(
                 renderCirclesOverlay(actualImg, findings),
               )
             }
+            for (const f of findings) if (f.status !== 'pass') failures.push(f.kind + ':' + f.name)
             item.checksTotal = findings.length
             item.checksPassed = findings.filter((c) => c.status === 'pass').length
             if (findings.some((c) => c.status !== 'pass')) item.status = 'fail'
