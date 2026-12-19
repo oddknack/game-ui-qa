@@ -29,7 +29,7 @@ const help = `game-ui-qa
           [--single-row-selectors s1,s2] [--overwrite]
   capture <local-url> --viewports w1xh1,w2xh2 --out-dir <dir> [--ready selector] [capture flags]
   suite <manifest.json> <out-dir> [--only id1,id2] [--overwrite]
-  triage <summary.json> --goal-mean pct [--baseline previous/summary.json] [--json]
+  triage <summary.json> --goal-mean pct [--baseline previous/summary.json] [--repeat another/summary.json] [--json]
   loop <trusted-job.json>
   --version | -v
 
@@ -360,16 +360,19 @@ async function main([action, ...args]: string[]) {
   if (action === 'triage') {
     const { pos, values, bools } = splitFlags(
       args,
-      new Set(['--goal-mean', '--baseline']),
+      new Set(['--goal-mean', '--baseline', '--repeat']),
       new Set(['--json']),
     )
     const goal = values.get('--goal-mean') ?? [],
-      base = values.get('--baseline') ?? []
+      base = values.get('--baseline') ?? [],
+      repeats = values.get('--repeat') ?? []
     if (
       pos.length !== 1 ||
       goal.length !== 1 ||
       !goal[0].trim() ||
       base.length > 1 ||
+      repeats.length > 8 ||
+      (repeats.length && !base.length) ||
       (base.length && !base[0])
     )
       throw Error(help)
@@ -378,6 +381,7 @@ async function main([action, ...args]: string[]) {
       await read(pos[0]),
       Number(goal[0]),
       base.length ? await read(base[0]) : undefined,
+      await Promise.all(repeats.map(read)),
     )
     console.log(bools.has('--json') ? JSON.stringify(result, null, 2) : formatTriage(result))
     return result.status === 'pass' ? 0 : result.status === 'blocked' ? 2 : 1

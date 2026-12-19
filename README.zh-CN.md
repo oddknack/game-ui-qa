@@ -96,6 +96,8 @@ game-ui-qa triage runs/after/summary.json --baseline runs/before/summary.json --
 
 追加 `--json` 可让 AI 读取修复队列。省略 `--baseline` 可以只分析一轮。请使用当前版本新采集的报告。批量检测退出码为 1 时仍应保留报告。整图目标独立统计，原有严格检查继续生效。缺页、条件变化、局部检测和缺图的处理见[对照规则](docs/reference.md#suite-triage)。
 
+动画场景可对同一份修改前的代码重复采集，在 `--baseline` 之外追加 `--repeat runs/before2/summary.json`。报告保留原始差值与基线波动范围，整图目标与新增缺陷仍单独检查。
+
 ## 让 AI 自动修复
 
 ```sh

@@ -82,19 +82,40 @@ function rank(
   return met === undefined ? 5 : 6
 }
 
-export function triage(current: SuiteSummary, goal: number, baseline?: SuiteSummary) {
+export function triage(
+  current: SuiteSummary,
+  goal: number,
+  baseline?: SuiteSummary,
+  repeats: SuiteSummary[] = [],
+) {
   if (!pct(goal)) throw Error('Expected a mean goal from 0 to 100')
+  if (repeats.length && !baseline) throw Error('Repeated captures require a baseline')
+  if (repeats.length > 8) throw Error('Expected at most eight repeat baselines')
+  const extra = repeats.map(index)
   const now = index(current),
     old = baseline && index(baseline)
-  const ids = new Set([...now.keys(), ...(old?.keys() ?? [])])
+  const ids = new Set([
+    ...now.keys(),
+    ...(old?.keys() ?? []),
+    ...extra.flatMap((m) => [...m.keys()]),
+  ])
   const rows = [...ids]
     .map((id) => {
       const a = old?.get(id),
         b = now.get(id)
-      const blocked = blockReason(b, a, !!old)
+      const samples = extra.map((m) => m.get(id))
+      const blocked =
+        blockReason(b, a, !!old) ??
+        (samples.some((item) => blockReason(b, item, true)) ? 'incompatible-repeat' : undefined)
       const frame = b?.coverage === 'frame' && b.status !== 'error'
       const delta =
         !blocked && frame && a?.mean !== undefined ? +(b.mean! - a.mean).toFixed(6) : undefined
+      const means =
+        delta !== undefined && samples.length ? [a!.mean!, ...samples.map((x) => x!.mean!)] : []
+      const range = means.length
+        ? { min: Math.min(...means), max: Math.max(...means), count: means.length }
+        : undefined
+      const inRange = range && b!.mean! >= range.min && b!.mean! <= range.max
       const failures = b?.failures ?? []
       const newFailures = !blocked && a ? difference(failures, a.failures ?? []) : []
       const cleared = !blocked && a ? difference(a.failures ?? [], failures) : []
@@ -104,7 +125,8 @@ export function triage(current: SuiteSummary, goal: number, baseline?: SuiteSumm
         !!a &&
         (newFailures.length > 0 ||
           (a.status === 'pass' && b?.status !== 'pass') ||
-          (delta ?? 0) > 0)
+          (met === false && a.mean !== undefined && a.mean <= goal) ||
+          ((delta ?? 0) > 0 && !inRange))
       const priority = rank(b, !!blocked, regressed, met)
       return {
         id,
@@ -117,6 +139,8 @@ export function triage(current: SuiteSummary, goal: number, baseline?: SuiteSumm
         mean: frame ? b.mean : undefined,
         met,
         delta,
+        range,
+        inRange,
         newFailures,
         cleared,
         failures,
@@ -168,6 +192,14 @@ export function formatTriage(result: ReturnType<typeof triage>) {
       r.blocked ??
       [
         r.regressed ? 'regression' : '',
+        r.range
+          ? (r.inRange ? 'within ' : 'outside ') +
+            'baseline [' +
+            num(r.range.min) +
+            ', ' +
+            num(r.range.max) +
+            ']'
+          : '',
         r.met === false ? 'over goal' : r.met === undefined ? r.coverage : '',
         ...r.newFailures.map((f) => 'new ' + f),
         ...r.failures.filter((f) => !r.newFailures.includes(f)),

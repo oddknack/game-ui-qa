@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compare frame deltas with measured repeat-baseline ranges while preserving new failures and goal crossings.
+
 - Report contour bounds and center drift in reference crop coordinates.
 
 - Wait for pending scene assets after clicks and stop before saving screenshots when resources stall.

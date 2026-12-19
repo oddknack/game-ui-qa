@@ -84,3 +84,21 @@ test('reject malformed summaries, legacy data, duplicate IDs and nonpercent goal
   assert.throws(() => triage(summary(item), 101))
   assert.throws(() => triage(summary(), 5))
 })
+
+test('repeated baseline range contextualizes fluctuations without hiding a goal crossing or a new failure', () => {
+  const ref = summary(item),
+    repeats = [summary({ ...item, mean: 1.02 })]
+  const current = summary({ ...item, mean: 1.01 })
+  const within = triage(current, 5, ref, repeats)
+  assert.equal(within.regressions, 0)
+  assert.equal(within.rows[0].delta, 0.01)
+  assert.deepEqual(within.rows[0].range, { min: 1, max: 1.02, count: 2 })
+  assert.equal(within.rows[0].inRange, true)
+  assert.equal(triage(current, 1, ref, repeats).regressions, 1)
+  assert.equal(triage(summary({ ...item, mean: 1.08 }), 5, ref, repeats).regressions, 1)
+  const failure = summary({ ...item, mean: 1.01, status: 'fail', failures: ['layout:play'] })
+  assert.equal(triage(failure, 5, ref, repeats).regressions, 1)
+  const other = summary({ ...item, contractId: 'b'.repeat(64) })
+  assert.equal(triage(current, 5, ref, [other]).status, 'blocked')
+  assert.throws(() => triage(current, 5, undefined, repeats), /require a baseline/)
+})

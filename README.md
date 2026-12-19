@@ -97,6 +97,8 @@ game-ui-qa triage runs/after/summary.json --baseline runs/before/summary.json --
 
 Add `--json` for an agent queue. Omit `--baseline` to prioritize a single run. Use summaries captured by this version. Keep reports even when a suite returns 1. A goal never relaxes strict checks. The [comparison rules](docs/reference.md#suite-triage) explain how to handle missing screens, changed inputs, partial scans and captures without references.
 
+For scenes with timing noise, add `--repeat runs/before2/summary.json` alongside `--baseline`. Capture repeats from the same unchanged build. The observed range helps agents prioritize real changes. Absolute goals and newly failed checks still apply.
+
 ## Connect an agent
 
 ```sh
