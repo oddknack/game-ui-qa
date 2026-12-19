@@ -49,6 +49,13 @@ export function validateLayoutSchema(raw: unknown): ScreenLayout {
       Number(item.box[3]) < 1
     )
       throw Error('Invalid box for layout element ' + item.id)
+    if (
+      item.noOverflow !== undefined &&
+      item.noOverflow !== 'x' &&
+      item.noOverflow !== 'y' &&
+      item.noOverflow !== 'both'
+    )
+      throw Error('Invalid noOverflow for layout element ' + item.id)
     const style = item.typography
     if (
       style !== undefined &&
@@ -197,6 +204,16 @@ export function validateLayout(layout: ScreenLayout, dom: DomSnapshot): LayoutFi
     const dhErr = Math.round((actual[3] - spec.box[3]) * 10) / 10
     const maxError = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dwErr), Math.abs(dhErr))
     const notes: string[] = []
+    if (spec.noOverflow) {
+      for (const axis of ['x', 'y'] as const) {
+        if (spec.noOverflow !== 'both' && spec.noOverflow !== axis) continue
+        const overflow = axis === 'x' ? found.overflowX : found.overflowY
+        const amount = found.overflowPx?.[axis === 'x' ? 0 : 1]
+        if (typeof overflow !== 'boolean') notes.push('overflow ' + axis + ' has no evidence')
+        else if (overflow || (amount !== undefined && amount > 1))
+          notes.push('overflow ' + axis + (amount === undefined ? '' : ' by ' + amount + ' CSS px'))
+      }
+    }
     // Test actual simultaneous screen rectangles, independently of drift.
     // Rounding to the captured precision makes touching edges unambiguous.
     for (const id of spec.avoidOverlapWith ?? []) {

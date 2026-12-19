@@ -116,6 +116,8 @@ When a layout is present, rank repairs by contributions[].framePoints. Inspect n
 
 Run triage with --goal-mean and --json after each suite. Pass --baseline with the original summary for the same screens. Resolve blocked comparisons before interpreting deltas. Fix new failures before optimizing remaining hotspots. Keep the original baseline and report unscored rows separately.
 
+Read local alignment hints in screenshot pixels. Convert to the project coordinate space and verify a fresh capture. For fixed labels opt in to noOverflow on the relevant axes. Avoid applying it to intentional scrollers.
+
 ## 5. Close out
 
 Repeat for each viewport, locale and saved state required by the host project. Report observed metrics, remaining differences, functional tests, evidence locations and untested devices. Distinguish browser emulation from hardware. A pass applies to the configured thresholds. Claim exact visible fidelity only after a strict same-size comparison. Do not commit, publish or deploy a target app unless separately authorized.

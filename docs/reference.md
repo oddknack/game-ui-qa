@@ -35,6 +35,14 @@ A scan with a layout reports `contributions`, sorted by descending `framePoints`
 
 `pixels` counts active samples and `mean` is the local percentage error. `framePoints` equals the local mean times the fraction of active pixels in the region. Entries sum to the scan mean before rounding. `sharePct` is the fraction of total error expressed as a percentage, or zero for a perfect match. The partition follows the scan's sampling and exclusions. It leaves scores, thresholds and exit codes unchanged.
 
+### Local motion hints
+
+With a layout, `--align-search N` also examines up to six high-contribution regions containing at least 100 samples and 0.5% local error. It searches at most 16 reference pixels per axis, keeps the box inside the frame and requires an improvement of at least 0.5 percentage points on the full region. Masked and shift-tolerant comparisons skip local hints. `contributions[].alignmentHint.actualDx` and `actualDy` suggest how to move rendered content in screenshot pixels. Positive values mean right and down. Convert to CSS pixels using the capture scale. Overlapping regions use the same disjoint ownership as attribution. Repeating patterns and changing text can produce ambiguous matches. Hints never modify the scan score.
+
+### Content bounds
+
+An optional layout property `noOverflow` accepts `x`, `y` or `both`. It checks scroll extent against client size with one CSS pixel of rounding tolerance per requested axis, including visible overflow. Missing evidence fails the expectation. Captures include `overflowPx` in horizontal, vertical order. Scrollers, positioned decorative children and pseudo-elements may intentionally extend their parent. Use the innermost fixed label where possible. This is a DOM size check. It cannot detect every painted shadow, transform or left-side overhang.
+
 ## Suite triage
 
 `triage current/summary.json --goal-mean 5 [--baseline previous/summary.json] [--json]` is an offline command. It reads summary files only. Generate each run in a fresh directory. Keep the same selection for both runs. Review output is sorted by blocked comparisons, regressions, DOM failures, frames over goal and remaining failures. Each JSON row includes new and cleared failure labels and the top four active layout regions when available.

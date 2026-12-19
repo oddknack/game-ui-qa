@@ -112,6 +112,7 @@ export const typographyKeys = [
 ] as const
 export type Typography = Record<(typeof typographyKeys)[number], string>
 export interface LayoutElementSpec {
+  noOverflow?: 'x' | 'y' | 'both'
   typography?: Partial<Typography>
   avoidOverlapWith?: string[]
   id: string
@@ -178,6 +179,7 @@ export interface Options {
   alignSearch?: number
 }
 export interface Contribution {
+  alignmentHint?: AlignmentHint
   id: string | null
   selector: string | null
   pixels: number
@@ -217,6 +219,7 @@ export interface DomRectInfo {
   box: Box
   visible: boolean
   intersectionRatio?: number
+  overflowPx?: Size
   overflowX: boolean
   overflowY: boolean
   pseudoBefore?: Box

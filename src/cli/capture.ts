@@ -343,6 +343,10 @@ export async function captureWithBrowser(
             selector: sel,
             box: [round1(r.x), round1(r.y), round1(r.width), round1(r.height)],
             visible: isVisible(el),
+            overflowPx: [
+              Math.max(0, el.scrollWidth - el.clientWidth),
+              Math.max(0, el.scrollHeight - el.clientHeight),
+            ],
             overflowX: el.scrollWidth > el.clientWidth + 1,
             overflowY: el.scrollHeight > el.clientHeight + 1,
           }

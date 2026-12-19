@@ -671,3 +671,33 @@ test('reserved space catches overlap within drift tolerance and permits touching
     assert.throws(() => validateLayoutSchema(plan), /avoidOverlapWith/)
   }
 })
+
+test('overflow is opt-in per axis and fails on missing evidence even with an exact box', () => {
+  const title = { id: 'title', box: [0, 0, 80, 20], selector: '#title' }
+  const plan = (noOverflow?: unknown) =>
+    validateLayoutSchema({ id: 'case', designSize: [80, 20], elements: [{ ...title, noOverflow }] })
+  const dom: DomSnapshot = {
+    url: 'http://localhost/',
+    viewport: [80, 20],
+    dpr: 1,
+    audit: { status: 'pass', horizontalOverflow: false, minTarget: 44, issues: [] },
+    elements: {
+      '#title': {
+        selector: '#title',
+        visible: true,
+        box: [0, 0, 80, 20],
+        overflowX: true,
+        overflowY: false,
+        overflowPx: [5, 1],
+      },
+    },
+  }
+  const check = (v?: unknown) => validateLayout(plan(v), dom)[0]
+  assert.equal(check().status, 'pass')
+  assert.equal(check('y').status, 'pass')
+  assert.match(check('both').note!, /overflow x by 5 CSS px/)
+  assert.equal(check('x').status, 'fail')
+  Reflect.deleteProperty(dom.elements['#title'], 'overflowX')
+  assert.match(check('x').note!, /no evidence/)
+  assert.throws(() => plan('xy'), /noOverflow/)
+})

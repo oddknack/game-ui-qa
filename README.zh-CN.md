@@ -79,6 +79,8 @@ pnpm qa scan reference.png actual.png report-detail --rules examples/details.jso
 
 提供布局文件后，`report.json` 中的 `contributions` 会按每个区域对整图平均误差贡献的百分点排序。小图标的局部误差可能很高，但偏移的面板对整页的影响可能更大。先读 `feedback.md`，再对照叠图。未被布局框覆盖的像素归入 ID 为 null 的区域。重叠区域的计算方式见[参考文档](docs/reference.md)。
 
+布局检测配合 `--align-search 12` 可估计各控件独立的位移方向。移动建议以截图像素表示，每次都要重拍核验。给固定标题或按钮的布局项设置 `"noOverflow":"both"`，即使浏览器让超出边框的内容继续显示，也能检测到越界。
+
 ## 对照两次批量检测
 
 ```sh

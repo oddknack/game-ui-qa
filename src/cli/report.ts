@@ -59,10 +59,15 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
   if (r.contributions?.length && r.mean > 0) {
     lines.push('Largest contributions to the frame mean (disjoint reference regions):')
     for (const row of r.contributions.filter((x) => x.framePoints > 0).slice(0, 6)) {
+      const move = row.alignmentHint
       const name = row.selector ?? 'Outside layout boxes'
       lines.push(
         `- ${name}: ${row.framePoints.toFixed(3)} percentage points (${row.sharePct.toFixed(1)}% of error, local mean ${row.mean.toFixed(2)}%).`,
       )
+      if (move)
+        lines.push(
+          `  Try moving content by (${move.actualDx}, ${move.actualDy}) render pixels. Estimated local mean ${move.alignedMean}%. Verify in a new capture.`,
+        )
     }
   }
   if (r.seams) {

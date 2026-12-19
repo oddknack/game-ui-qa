@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Suggest separate control offsets within disjoint regions and enforce optional per-axis overflow contracts.
+
 - Add offline suite triage with capture contracts, separate frame goals, missing-screen detection, named regressions and JSON repair queues.
 
 - Rank disjoint layout regions by contribution to the frame mean in reports and agent feedback.

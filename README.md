@@ -80,6 +80,8 @@ Open `details.png` to locate missing signal in cyan and extra signal in red. Ins
 
 Supply a layout. In `report.json`, `contributions` ranks regions by percentage points of the frame mean. A small icon with a high local error can contribute less than a shifted panel. Start with `feedback.md` and inspect the overlay. Uncovered pixels appear under a null ID. The [reference](docs/reference.md) explains overlapping boxes.
 
+Use `--align-search 12` with a layout to estimate independent corrections for individual controls. Inspect each proposed move in a fresh capture. For a fixed title or button, add `"noOverflow":"both"` to its layout entry to catch content exceeding the box even when the browser lets it paint outside.
+
 ## Compare two suite runs
 
 ```sh
