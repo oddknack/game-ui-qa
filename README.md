@@ -80,6 +80,8 @@ Open `details.png` to locate missing signal in cyan and extra signal in red. Ins
 
 Contour feedback includes detected edge bounds and center drift within the crop. Use an isolated icon crop to distinguish a size mismatch from a placement error.
 
+Open the suite gallery to filter for screens without a full score. Expand a card to inspect failed checks, error contributions and available movement hints.
+
 ## Find the most costly differences
 
 Supply a layout. In `report.json`, `contributions` ranks regions by percentage points of the frame mean. A small icon with a high local error can contribute less than a shifted panel. Start with `feedback.md` and inspect the overlay. Uncovered pixels appear under a null ID. The [reference](docs/reference.md) explains overlapping boxes.

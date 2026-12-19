@@ -181,6 +181,7 @@ async function main([action, ...args]: string[]) {
       : undefined
     if ((ignoreSelectors?.length || checkSelectors?.length || layout) && !dom)
       throw Error('--ignore-selectors, --check-selectors, and --layout require --dom <dom.json>')
+    await fs.mkdir(path.dirname(path.resolve(outDir)), { recursive: true })
     await fs.mkdir(outDir, { recursive: bools.has('--overwrite') })
     const r = await inspect(refPath, actualPath, outDir, options, {
       dom,

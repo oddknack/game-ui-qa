@@ -79,6 +79,8 @@ pnpm qa scan reference.png actual.png report-detail --rules examples/details.jso
 
 轮廓反馈会列出检测区域内的边缘范围和中心偏移。给图标单独划框，有助于区分素材缩放错误与位置偏移。
 
+在批量结果页可筛选没有整图分数的页面。展开卡片可查看未通过项、误差贡献和可用的位移建议。
+
 ## 排出修复顺序
 
 提供布局文件后，`report.json` 中的 `contributions` 会按每个区域对整图平均误差贡献的百分点排序。小图标的局部误差可能很高，但偏移的面板对整页的影响可能更大。先读 `feedback.md`，再对照叠图。未被布局框覆盖的像素归入 ID 为 null 的区域。重叠区域的计算方式见[参考文档](docs/reference.md)。

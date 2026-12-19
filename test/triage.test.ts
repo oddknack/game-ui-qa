@@ -102,3 +102,26 @@ test('repeated baseline range contextualizes fluctuations without hiding a goal 
   assert.equal(triage(current, 5, ref, [other]).status, 'blocked')
   assert.throws(() => triage(current, 5, undefined, repeats), /require a baseline/)
 })
+
+test('gallery distinguishes unscored screens and escapes failure labels and selectors', async () => {
+  const { formatSuiteGalleryHtml } = await import('../src/cli/gallery.js')
+  const html = formatSuiteGalleryHtml(
+    summary(
+      {
+        ...item,
+        failures: ['<bad>'],
+        hotspots: [
+          { selector: '<svg>', id: 'mark', pixels: 200, sharePct: 65, mean: 10, framePoints: 0.15 },
+        ],
+      },
+      { ...item, id: 'partial', coverage: 'partial' },
+      { ...item, id: 'no-ref', coverage: 'no-reference', mean: undefined },
+    ),
+    '.',
+  )
+  assert.match(html, /No full score \(2\)/)
+  assert.match(html, /&lt;bad&gt;/)
+  assert.match(html, /&lt;svg&gt;/)
+  assert.match(html, /0.150 pp/)
+  assert.doesNotMatch(html, /<bad>|<svg>/)
+})

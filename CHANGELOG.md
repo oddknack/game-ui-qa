@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Surface failure labels, movement hints and unscored screens in the mobile suite gallery. Support nested scan output paths.
+
 - Compare frame deltas with measured repeat-baseline ranges while preserving new failures and goal crossings.
 
 - Report contour bounds and center drift in reference crop coordinates.
