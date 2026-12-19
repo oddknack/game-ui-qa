@@ -61,6 +61,8 @@ An optional layout property `noOverflow` accepts `x`, `y` or `both`. It checks s
 
 - `capture --audit-bands --audit` or suite screen `auditBands: true` examines a full-bleed screenshot without a reference. It flags matching horizontal or vertical margins between 2% and 25% of the image dimension (at least six image pixels). The outer area must stay nearly flat across the margin and at least 40% of sampled lines must show an abrupt edge. This heuristic intentionally skips asymmetric and textured margins. Use it only when paired margins are unexpected.
 
+Contour metrics include `referenceBounds` and `actualBounds` as local [x, y, width, height] on the reference sampling grid, or null when no edges are present. Center drift is observed minus expected in that grid. Bounds describe all detected edges, including texture and extraneous objects. They are diagnostic and do not adjust acceptance.
+
 ## Region plan
 
 See [examples/rules.json](../examples/rules.json) for the distorted calibration scene. A plan has `size: [width, height]` and one to 256 checks. Each check includes name, kind, box and limit. Boxes are `[x, y, width, height]` in reference pixels with a top-left origin. Without an explicit `actual` box, the tool maps the box proportionally into the render.

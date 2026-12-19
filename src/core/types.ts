@@ -16,6 +16,8 @@ export type DetailMetrics =
       threshold: number
       tolerancePx: number
       edgeSource: 'visible' | 'alpha'
+      referenceBounds: Box | null
+      actualBounds: Box | null
       referenceEdges: number
       actualEdges: number
       missingPct: number

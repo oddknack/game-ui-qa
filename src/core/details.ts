@@ -34,7 +34,11 @@ function edges(g: Grid, threshold: number, alpha: boolean) {
   const mask = new Uint8Array(w * h)
   const diff = (a: number, b: number) =>
     alpha ? Math.abs(data[a + 3] - data[b + 3]) : pixelDifference(data, a, data, b)
-  let count = 0
+  let count = 0,
+    left = w,
+    right = -1,
+    top = h,
+    bottom = -1
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const i = g.x[x] + g.y[y]
@@ -42,11 +46,16 @@ function edges(g: Grid, threshold: number, alpha: boolean) {
         (x > 0 && diff(i, g.x[x - 1] + g.y[y]) >= threshold) ||
         (y > 0 && diff(i, g.x[x] + g.y[y - 1]) >= threshold)
       ) {
+        left = Math.min(left, x)
+        top = Math.min(top, y)
+        right = Math.max(right, x)
+        bottom = Math.max(bottom, y)
         mask[y * w + x] = 1
         count++
       }
     }
-  return { mask, count }
+  const bounds: Box | null = count ? [left, top, right - left + 1, bottom - top + 1] : null
+  return { mask, count, bounds }
 }
 
 // A separable rolling window bounds the cost even for dense textures.
@@ -110,6 +119,8 @@ function contour(a: Grid, b: Grid, q: Rule): Measurement {
     threshold,
     tolerancePx: radius,
     edgeSource: q.edgeSource ?? 'visible',
+    referenceBounds: ref.bounds,
+    actualBounds: actual.bounds,
     referenceEdges: ref.count,
     actualEdges: actual.count,
     missingPct: rounded(missing),
@@ -122,10 +133,16 @@ function contour(a: Grid, b: Grid, q: Rule): Measurement {
       force: 'review',
       note: 'Too few reference edges. Select a larger crop or check the edge source.',
     }
+  let geometry = 'No rendered contour.'
+  if (ref.bounds && actual.bounds) {
+    const [x, y, w, h] = ref.bounds,
+      [u, v, p, j] = actual.bounds
+    geometry = `Edge bounds in crop pixels: ${w}x${h} to ${p}x${j}. Center drift (${u - x + (p - w) / 2}, ${v - y + (j - h) / 2}).`
+  }
   return {
     metrics,
     value: Math.max(missing, extra),
-    note: `Missing ${metrics.missingPct}% of reference edges, extra ${metrics.extraPct}% within a ${radius}px tolerance. Check crop, silhouette and scaling.`,
+    note: `Missing ${metrics.missingPct}% of reference edges, extra ${metrics.extraPct}% within a ${radius}px tolerance. ${geometry} Check crop, silhouette and scaling.`,
   }
 }
 

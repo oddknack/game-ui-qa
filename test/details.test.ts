@@ -41,6 +41,14 @@ function check(
 test('contour detects missing and extra edges, with a bounded reference-space tolerance', () => {
   const nudge = raster((x, y) => mark(x - 2, y))
   assert.equal(check('contour', nudge).value, 0)
+  const shifted = check('contour', nudge)
+  assert.ok(shifted.metrics?.kind === 'contour')
+  assert.deepEqual(shifted.metrics.referenceBounds, [10, 8, 11, 48])
+  assert.deepEqual(shifted.metrics.actualBounds, [12, 8, 11, 48])
+  assert.match(shifted.note!, /Center drift \(2, 0\)/)
+  const absent = check('contour', blank)
+  assert.ok(absent.metrics?.kind === 'contour')
+  assert.equal(absent.metrics.actualBounds, null)
   assert.equal(check('contour', nudge, { tolerancePx: 1 }).status, 'fail')
   const extra = raster((x, y) => mark(x, y) || mark(x - 30, y))
   const m = check('contour', extra).metrics

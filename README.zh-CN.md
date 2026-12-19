@@ -77,6 +77,8 @@ pnpm qa scan reference.png actual.png report-detail --rules examples/details.jso
 
 打开 `details.png` 看差异位置。青色代表实装缺少的部分，红色代表实装多出的部分。打开 `report.json` 查看轮廓缺失与新增比例、估算笔画宽度、高光能量与中心。字重检查要求文案、字号和状态一致，无法从像素确定字体名称或 CSS 数值。高光检查只测亮度分布，避免把白字和发光特效框进金属边缘。参考信号不足会要求复核。任一区域未通过都会阻止整体验收，即使整图平均差已很低。[测量说明](docs/reference.md#reference-detail-rules)
 
+轮廓反馈会列出检测区域内的边缘范围和中心偏移。给图标单独划框，有助于区分素材缩放错误与位置偏移。
+
 ## 排出修复顺序
 
 提供布局文件后，`report.json` 中的 `contributions` 会按每个区域对整图平均误差贡献的百分点排序。小图标的局部误差可能很高，但偏移的面板对整页的影响可能更大。先读 `feedback.md`，再对照叠图。未被布局框覆盖的像素归入 ID 为 null 的区域。重叠区域的计算方式见[参考文档](docs/reference.md)。

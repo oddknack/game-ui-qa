@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report contour bounds and center drift in reference crop coordinates.
+
 - Wait for pending scene assets after clicks and stop before saving screenshots when resources stall.
 
 - Suggest separate control offsets within disjoint regions and enforce optional per-axis overflow contracts.
