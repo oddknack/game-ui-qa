@@ -11,19 +11,19 @@ Use this tool to evaluate authorized UI work. Keep reference images, captures, l
 
 ## 2. Prepare and prove the capture
 
-From the tool root, run `pnpm install --frozen-lockfile`, `pnpm build` and `pnpm demo`. For web pages also run `pnpm exec playwright install chromium`. The demo uses a local deterministic adapter and must report one failure followed by one pass.
+From the tool root, run `bun install --frozen-lockfile`, `bun run build` and `bun run demo`. For web pages also run `bun --bun playwright install chromium`. The demo uses a local deterministic adapter and must report one failure followed by one pass.
 
 ```sh
-pnpm qa capture http://127.0.0.1:5173/ 390 844 actual.png '[data-qa-ready]'
-pnpm qa scan reference.png actual.png report-001
+bun run qa capture http://127.0.0.1:5173/ 390 844 actual.png '[data-qa-ready]'
+bun run qa scan reference.png actual.png report-001
 ```
 
-Inspect the first capture for a wrong route, loading state, missing fonts or cookies. Verify that both images show the same state. Use a unique output path. For single-image geometry checks use `pnpm qa check rules.json actual.png`. Review low edge coverage manually. Full-frame scan needs no predefined boxes.
+Inspect the first capture for a wrong route, loading state, missing fonts or cookies. Verify that both images show the same state. Use a unique output path. For single-image geometry checks use `bun run qa check rules.json actual.png`. Review low edge coverage manually. Full-frame scan needs no predefined boxes.
 
 ### Diagnose small components
 
 1. Copy [a region plan](examples/details.json) and set reference dimensions, boxes and limits before the first capture. Keep full-frame mean, worst tile, layout and these checks separate. A 5% frame budget is an average visible channel difference, not a percentage of wrong pixels.
-2. Run `pnpm qa scan reference.png actual.png out-001 --rules plan.json`. A suite accepts a plan or relative file in each screen's `rules`. In a loop, embed the plan object in `options.rules` and include `{details}` with `{report}` and `{feedback}` for the authorized fixer when using detail rules.
+2. Run `bun run qa scan reference.png actual.png out-001 --rules plan.json`. A suite accepts a plan or relative file in each screen's `rules`. In a loop, embed the plan object in `options.rules` and include `{details}` with `{report}` and `{feedback}` for the authorized fixer when using detail rules.
 3. Inspect `details.png` and the per-check metrics. Check position and asset bounds first. Use alpha edges for transparent sprites. Compare stroke widths on identical words at the same size. Isolate material reflections from lettering. Review weak evidence and record state differences separately. Never resolve them by relaxing limits, changing a target or hiding dynamic areas during repair.
 4. Recapture the same scene after the change. Report the original and new means, peak and each failed or inconclusive rule. Test input, short screens and other locales separately.
 
@@ -37,7 +37,7 @@ Start from this report-only job. Change the executable path, URL, selectors, vie
   "layout": "dialog.layout.json",
   "requireAudit": true,
   "capture": [
-    "node",
+    "bun",
     "../game-ui-qa/dist/cli/index.js",
     "capture",
     "http://127.0.0.1:5173/",
@@ -72,7 +72,7 @@ For responsive full-bleed backgrounds add `--audit-bands` to capture or `auditBa
   "target": "./reference.png",
   "out": "./qa-runs",
   "capture": [
-    "node",
+    "bun",
     "{root}/game-ui-qa/dist/cli/index.js",
     "capture",
     "http://127.0.0.1:5173/",
@@ -96,14 +96,14 @@ For responsive full-bleed backgrounds add `--audit-bands` to capture or `auditBa
     "-"
   ],
   "scope": "Only edit the app's hub layout and styling. Preserve behavior and data.",
-  "verify": ["pnpm", "test"],
+  "verify": ["bun", "run", "test"],
   "maxFixes": 4,
   "timeoutMs": 300000,
   "options": { "exactSize": true, "limits": { "mean": 2, "peak": 12, "aspect": 0.5 } }
 }
 ```
 
-Run `pnpm qa loop ../job.json` from the tool root. For another model replace the fix argument array with an approved command that reads the brief from stdin and exits after editing. For Godot or another renderer, replace capture with a trusted export command. Keep orchestration outside the implementation agent. Never invoke the loop recursively from a fixer.
+Run `bun run qa loop ../job.json` from the tool root. For another model replace the fix argument array with an approved command that reads the brief from stdin and exits after editing. For Godot or another renderer, replace capture with a trusted export command. Keep orchestration outside the implementation agent. Never invoke the loop recursively from a fixer.
 
 ## 4. Diagnose and repair
 
@@ -126,12 +126,16 @@ Repeat for each viewport, locale and saved state required by the host project. R
 
 ## Maintaining this repository
 
-Use pnpm and strict TypeScript in src, scripts and test. Keep code, comments and CLI messages in English. Update both READMEs for interface changes. Use synthetic fixtures. Run `pnpm verify` and `pnpm demo`. See [Contributing](CONTRIBUTING.md) for release rules.
+Use Bun and strict TypeScript in src, scripts and test. Keep code, comments and CLI messages in English. Update both READMEs for interface changes. Use synthetic fixtures. Run `bun run verify` and `bun run demo`. See [Contributing](CONTRIBUTING.md) for release rules.
 
 For moving scenes, use per-screen frame settings as documented in README. Supply a deterministic fixture and separate design reference. Verify the frame receipt in summary.json and repeat each view. Keep clock, seed and interaction timing fixed throughout repairs. Compare neutral frames separately from hover and pressed states.
 
 ### Dynamic handoff · 动态验收交接
 
-Use QA v0.6.0 with Compiler v0.2.0. Run `pnpm qa suite manifest.json runs/check-01` in a fresh directory. Verify the summary contains every expected ID, viewport and requested frame. Require coverage equal to frame, successful audits, no runtime errors and unchanged reference hashes for full-screen claims. Report changedPct and mean separately. Exit 1 requires review. Exit 2 requires fixing execution before evaluating the design.
+Use QA v0.6.0 with Compiler v0.2.0. Run `bun run qa suite manifest.json runs/check-01` in a fresh directory. Verify the summary contains every expected ID, viewport and requested frame. Require coverage equal to frame, successful audits, no runtime errors and unchanged reference hashes for full-screen claims. Report changedPct and mean separately. Exit 1 requires review. Exit 2 requires fixing execution before evaluating the design.
 
-先运行[离线示例](docs/releases/v0.6.0.md)。动态验收使用独立的测试存档、冻结参考和相同的时钟参数。每次输出到新目录。逐行核对 summary.json 中的编号、视口、定帧回执、审计结果和参考哈希。仅 coverage 为 frame 的完整画面可计入整屏验收。分别报告变化像素占比、平均色差和失败项。返回码 1 时复核差异，返回码 2 时先排查执行错误。修复后复测同一份清单，不得用实测图覆盖设计稿。
+先运行 [README 示例](README.zh-CN.md)。动态验收使用独立的测试存档、冻结参考和相同的时钟参数。每次输出到新目录。逐行核对 summary.json 中的编号、视口、定帧回执、审计结果和参考哈希。仅 coverage 为 frame 的完整画面可计入整屏验收。分别报告变化像素占比、平均色差和失败项。返回码 1 时复核差异，返回码 2 时先排查执行错误。修复后复测同一份清单，不得用实测图覆盖设计稿。
+
+## Local Bun workflow
+
+Use Bun 1.5.0+, TypeScript and bun.lock. Start with `bun install --frozen-lockfile`, then `bun --bun playwright install --only-shell chromium`, `bun run verify` and `bun run demo`. Run scripts directly with Bun. Keep the host game’s package manager and build system intact. Tagged release notes describe their original release environment.

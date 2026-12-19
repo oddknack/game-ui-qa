@@ -1,6 +1,6 @@
 # CLI and measurement reference
 
-The examples assume a built checkout. Prefix commands with `pnpm qa` or `node dist/cli/index.js`. Paths with spaces must be quoted in the shell. The CLI handles static PNG, JPEG and WebP up to 16 million pixels per image. Use sRGB PNG for reproducible comparisons. Keep both inputs in the same decoder pipeline when strict equality matters.
+The examples assume a built checkout. Prefix commands with `bun run qa` or `bun dist/cli/index.js`. Paths with spaces must be quoted in the shell. The CLI handles static PNG, JPEG and WebP up to 16 million pixels per image. Use sRGB PNG for reproducible comparisons. Keep both inputs in the same decoder pipeline when strict equality matters.
 
 ## Single runs
 

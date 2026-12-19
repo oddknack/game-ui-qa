@@ -10,6 +10,8 @@
 
 ![离线工具分别检测变形外圈和圆形内键](docs/preview.png)
 
+当前源码使用 Bun。已发布的历史压缩包请按对应版本内的说明运行。
+
 ## 无需安装，直接看图
 
 1. 下载 [game-ui-qa.html](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html)，用现代桌面浏览器打开。单文件离线运行，图片在本机处理。
@@ -22,21 +24,21 @@
 
 ## 命令行与自动复测
 
-使用 Node.js 22.13 或更高版本和 pnpm 11.5.1。命令行支持静态 PNG、JPEG、WebP。仅网页截图和浏览器测试需要 Chromium。
+使用 Bun 1.5.0 或更高版本。命令行支持静态 PNG、JPEG、WebP。仅网页截图和浏览器测试需要 Chromium。
 
 ```sh
 git clone https://github.com/oddknack/game-ui-qa.git
 cd game-ui-qa
-pnpm install --frozen-lockfile
-pnpm build
-pnpm demo
+bun install --frozen-lockfile
+bun run build
+bun run demo
 ```
 
 演示会在 `runs/` 下创建独立样例。第一次检测外圈变形，样例脚本调整布局，再次渲染通过。演示不需要 AI 账号。
 
 ```sh
-pnpm qa scan reference.png render.png report-001
-pnpm qa check rules.json render.png
+bun run qa scan reference.png render.png report-001
+bun run qa check rules.json render.png
 ```
 
 | 命令      | 用途                                                                                                                    |
@@ -54,9 +56,9 @@ pnpm qa check rules.json render.png
 ## 检查细接缝和控件裁切
 
 ```sh
-pnpm qa capture http://127.0.0.1:5173/ 390 844 screen.png '#dialog' \
+bun run qa capture http://127.0.0.1:5173/ 390 844 screen.png '#dialog' \
   --selectors '#icon,#close' --min-visible 0.95 --audit
-pnpm qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,3
+bun run qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,3
 ```
 
 把示例选择器与选区换成目标界面的值。第一条命令要求每个控件经过视口、父级容器裁切后至少保留 95% 的面积。它检查几何边界，无法识别遮挡按钮的不透明浮层。第二条命令检查原稿和截图之间新增的直线边界，示例要求连续至少 70 像素，且每处对比度至少多出 3/255。两图必须同尺寸，建议选择天空、面板等稳定区域。边框位移也会触发，请按 `feedback.md` 的坐标复查。
@@ -70,7 +72,7 @@ pnpm qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,3
 复制[规则示例](examples/details.json)，按参考图的真实像素尺寸填写 `size`，分别框选图标、单行文字与反光边缘，也可在离线查看器中框选。
 
 ```sh
-pnpm qa scan reference.png actual.png report-detail --rules examples/details.json
+bun run qa scan reference.png actual.png report-detail --rules examples/details.json
 ```
 
 在教学条的布局元素上写入 `"avoidOverlapWith": ["action"]` 可防止它与同一布局中 ID 为 `action` 的按钮重叠。[空间检查](docs/reference.md#reserved-space)
@@ -105,9 +107,9 @@ game-ui-qa triage runs/after/summary.json --baseline runs/before/summary.json --
 ## 让 AI 自动修复
 
 ```sh
-pnpm exec playwright install chromium
-pnpm qa capture http://127.0.0.1:5173/ 390 844 actual.png '[data-qa-ready]'
-pnpm qa loop examples/job.json
+bun --bun playwright install chromium
+bun run qa capture http://127.0.0.1:5173/ 390 844 actual.png '[data-qa-ready]'
+bun run qa loop examples/job.json
 ```
 
 先将参考图放到 `examples/reference.png`，自行启动本机预览，并调整 [示例配置](examples/job.json) 里的地址、尺寸和就绪选择器。只有目标页面准备好后，就绪元素才应可见。其他引擎只需提供能生成新 PNG 的渲染命令。
@@ -119,12 +121,12 @@ pnpm qa loop examples/job.json
 ## 参与开发
 
 ```sh
-pnpm exec playwright install chromium
-pnpm verify
-pnpm demo
+bun --bun playwright install chromium
+bun run verify
+bun run demo
 ```
 
-应用、构建脚本、打包器和测试统一使用严格模式的 TypeScript。在干净的 Git 仓库中构建后，运行 `pnpm package:release` 可在本地生成 ZIP、HTML 和 SHA256SUMS。打包依赖 Git、zip 和 unzip。
+应用、构建脚本、打包器和测试统一使用严格模式的 TypeScript。在干净的 Git 仓库中构建后，运行 `bun run package:release` 可在本地生成 ZIP、HTML 和 SHA256SUMS。打包依赖 Git、zip 和 unzip。
 
 浏览器与命令行共享 TypeScript 核心，构建后的离线页面位于 `dist/game-ui-qa.html`。参阅[贡献指南](CONTRIBUTING.md)、[安全说明](SECURITY.md)与 [MIT 许可证](LICENSE)。
 
