@@ -50,6 +50,18 @@ pnpm qa check rules.json render.png
 
 Exit codes are **0** for success, **1** for a mismatch or unresolved review, and **2** for an operational error. Add `--strict` to `scan` to require equal dimensions and zero visible pixel differences. See [measurement details](docs/reference.md) for defaults and limitations.
 
+## Catch thin seams and clipped controls
+
+```sh
+pnpm qa capture http://127.0.0.1:5173/ 390 844 screen.png '#dialog' \
+  --selectors '#icon,#close' --min-visible 0.95 --audit
+pnpm qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,3
+```
+
+Replace the example selectors and crop with your own. The capture requires at least 95% of each selected box to survive viewport and ancestor clipping. This geometric check cannot detect an opaque layer covering a button. The scan looks for a new straight edge at least 70 pixels long with at least 3/255 more contrast than the same edge in the reference. Use equal-size images and a stable region such as a sky or panel. A shifted border can also trigger it. Review the coordinates in `feedback.md`.
+
+For automatic retries, set `requireAudit: true` and optionally provide a `layout` file in the job. Use `--dom-out {dom}` in the capture command and omit `--audit` so the loop can turn mismatches into repair instructions. See the [agent guide](AGENTS.md).
+
 ## Connect an agent
 
 ```sh

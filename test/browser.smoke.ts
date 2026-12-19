@@ -79,6 +79,11 @@ test('capture supports localStorage, DOM audit, pseudo-element boxes and multi-v
       #ok{width:48px;height:48px}
       #clip{display:block;width:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     </style></head><body>
+      <div style="height:40px;overflow:hidden;position:relative">
+        <div id="gone" style="position:absolute;top:50px;width:20px;height:20px"></div>
+        <div id="half" style="position:absolute;top:30px;width:20px;height:20px"></div>
+        <div id="inactive" hidden></div>
+      </div>
       <div id="host">
         <button id="tiny">x</button>
         <button id="ok">OK</button>
@@ -102,10 +107,18 @@ test('capture supports localStorage, DOM audit, pseudo-element boxes and multi-v
     localStorage: { lang: 'zh' },
     waitMs: 20,
     domOut,
-    selectors: ['#host', '#ok', '#val'],
+    selectors: ['#host', '#ok', '#val', '#gone', '#half', 'div#half', '#inactive', '#missing'],
+    minVisible: 0.95,
   })
   assert.ok(snap)
-  assert.deepEqual(snap.elements['#host'].pseudoAfter, [260, 10, 100, 100])
+  assert.deepEqual(snap.elements['#host'].pseudoAfter, [260, 50, 100, 100])
+  assert.equal(snap.elements['#gone'].visible, false)
+  assert.equal(snap.elements['#half'].intersectionRatio, 0.5)
+  assert.equal(snap.elements['#ok'].intersectionRatio, 1)
+  assert.deepEqual(
+    snap.audit.issues.filter((i) => i.kind === 'clipped').map((i) => i.selector),
+    ['#gone', '#half', 'div#half', '#inactive', '#missing'],
+  )
   assert.equal(snap.audit.status, 'fail')
   assert.ok(snap.audit.issues.some((i) => i.kind === 'touch-target' && i.selector === '#tiny'))
   assert.ok(snap.audit.issues.some((i) => i.kind === 'text-overflow' && i.selector === '#clip'))
@@ -162,6 +175,10 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
       </style></head><body>
         <div id="back" inert><button id="ghostTiny">x</button></div>
         <main id="panel"><button id="go">Play</button></main>
+        <div style="display:grid;grid-template-columns:1fr 1fr">
+          <button style="height:48px">A</button><button>B</button>
+          <button style="height:48px">C</button><span>Version</span>
+        </div>
       </body></html>`)
       return
     }
@@ -245,7 +262,15 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
       baseUrl,
       viewport: [390, 600],
       screens: [
-        { id: 'clean-match', url: '/clean', ready: '#go', reference: 'clean.png' },
+        {
+          id: 'clean-match',
+          url: '/clean',
+          ready: '#go',
+          reference: 'clean.png',
+          selectors: ['#go'],
+          minVisible: 0.95,
+          seams: { minLength: 30, contrast: 5 },
+        },
         { id: 'broken-page', url: '/', ready: '#btn' },
       ],
     }),
@@ -260,11 +285,20 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
     only: ['clean-match'],
     overwrite: true,
   })
+  const evidence = JSON.parse(
+    await fs.readFile(path.join(dir, 'only', 'clean-match', 'report.json'), 'utf8'),
+  )
+  assert.equal(passSummary.items[0].seamCount, 0)
+  assert.equal(evidence.seams.count, 0)
+  assert.equal(evidence.audit.status, 'pass')
   assert.equal(passSummary.status, 'pass')
   assert.equal(passSummary.items[0].mean, 0)
   const md = await fs.readFile(path.join(dir, 'only', 'summary.md'), 'utf8')
+  assert.match(md, /Seam candidates/)
   assert.match(md, /\| clean-match \| 390x600 \| pass \| 0% \| 0% \| - \| - \| - \| pass \|/)
   const galleryHtml = await fs.readFile(path.join(dir, 'only', 'gallery.html'), 'utf8')
+  assert.match(galleryHtml, /Seams: <b>0/)
+  assert.match(galleryHtml, /clean-match\/feedback.md/)
   assert.match(galleryHtml, /Game UI QA Suite · PASS/)
   assert.match(galleryHtml, /clean-match\/triptych\.png/)
 })
@@ -296,7 +330,7 @@ test('v0.5.0 DOM audit catches text-bleed, duplicate-icon, unexpected-wrap, bake
       </style></head><body>
         <div id="pill"><span>Seen 0 / 12</span></div>
         <button id="cta"><span>Equip</span><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 8l4 4 8-8" stroke="#221" fill="none"/></svg></button>
-        <div id="row"><button>A</button><button>B</button><button>C</button></div>
+        <div id="row"><button>A</button><button>B</button><button>C</button><button style="grid-row:2">D</button></div>
       </body></html>`)
       return
     }
@@ -328,13 +362,20 @@ test('v0.5.0 DOM audit catches text-bleed, duplicate-icon, unexpected-wrap, bake
   assert.ok(addr && typeof addr !== 'string')
   const base = 'http://127.0.0.1:' + addr.port
 
-  // Clean screen with leading ::before + trailing svg, translate:-50% -50% safe animation, and 3-in-3 row must pass!
+  // Clean screen with leading ::before + trailing svg, translate:-50% -50% safe animation, and an explicitly positioned second row must pass.
   const okSnap = await capture(base + '/ok-ui', 390, 500, path.join(dir, 'ok.png'), '#cta', {
     domOut: path.join(dir, 'ok.dom.json'),
     auditBackdrop: true,
     checkPress: true,
   })
   assert.ok(okSnap)
+  const forcedRow = await capture(base + '/ok-ui', 390, 500, path.join(dir, 'forced.png'), '#cta', {
+    domOut: path.join(dir, 'forced.dom.json'),
+    singleRowSelectors: ['#row'],
+  })
+  assert.ok(
+    forcedRow?.audit.issues.some((i) => i.kind === 'unexpected-wrap' && i.selector === '#row'),
+  )
   assert.equal(okSnap.audit.status, 'pass', JSON.stringify(okSnap.audit.issues))
 
   // Broken screen must trigger ALL FIVE new v0.5.0 failure kinds!

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Detect new straight edges on aligned images with `scan --seams`, per-screen suite settings and loop options.
+- Measure actual viewport and ancestor clipping with `capture --min-visible`. Avoid diagnosing full mixed grids or explicitly placed rows as orphaned rows.
+- Allow repair loops to require a DOM audit and protected layout file alongside the raster check. Include failed selectors and edge locations in the repair brief.
+
 ## [0.5.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.5.0) · 2026-12-18
 
 - Add **`init-layout`** (`init-layout <ref> <dom.json> <out.layout.json> [--overlay out.png]`) and **`--layout <screen.layout.json>`** (in `scan` and `suite`) to generate and enforce design-space element coordinate contracts with visual pass/fail box overlays (`layout-overlay.png`).

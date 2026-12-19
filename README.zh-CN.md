@@ -47,6 +47,18 @@ pnpm qa check rules.json render.png
 
 退出码 **0** 表示通过，**1** 表示不匹配或需要复查，**2** 表示输入或执行错误。给 `scan` 加上 `--strict` 可要求尺寸相同、可见像素差异为零。默认门槛为整图平均差 2%、最差局部 12%、画幅偏差 0.5%，可按项目调整。
 
+## 检查细接缝和控件裁切
+
+```sh
+pnpm qa capture http://127.0.0.1:5173/ 390 844 screen.png '#dialog' \
+  --selectors '#icon,#close' --min-visible 0.95 --audit
+pnpm qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,3
+```
+
+把示例选择器与选区换成目标界面的值。第一条命令要求每个控件经过视口、父级容器裁切后至少保留 95% 的面积。它检查几何边界，无法识别遮挡按钮的不透明浮层。第二条命令检查原稿和截图之间新增的直线边界，示例要求连续至少 70 像素，且每处对比度至少多出 3/255。两图必须同尺寸，建议选择天空、面板等稳定区域。边框位移也会触发，请按 `feedback.md` 的坐标复查。
+
+要让 AI 收到失败原因并继续返修，在任务中设置 `"requireAudit": true`，还可用 `layout` 指定布局文件。截图命令使用 `--dom-out {dom}` 并去掉 `--audit`，让循环读取报告并判断是否返修。详见 [Agent 操作指南](AGENTS.md)。
+
 ## 让 AI 自动修复
 
 ```sh

@@ -122,6 +122,11 @@ export function formatSuiteMarkdown(summary: SuiteSummary): string {
       `| ${it.id} | ${vp} | ${audit} | ${mean} | ${peak} | ${align} | ${comps} | ${rules} | ${st} |`,
     )
   }
+  const seamItems = summary.items.filter((it) => it.seamCount !== undefined)
+  if (seamItems.length) {
+    lines.push('', '## Seam candidates', '')
+    for (const it of seamItems) lines.push(`- [${it.id}](./${it.id}/feedback.md) · ${it.seamCount}`)
+  }
   return lines.join('\n') + '\n'
 }
 
@@ -160,6 +165,10 @@ export async function runSuite(
           : screen.layout
             ? validateLayoutSchema(screen.layout)
             : undefined
+      if (screen.seams !== undefined && !screen.reference)
+        throw Error('Seams require a reference image')
+      if (screen.minVisible !== undefined && screen.audit === false)
+        throw Error('minVisible requires audit')
       const selectors = collectSelectors(screen, plan, layout)
       const layoutSingleRows = (layout?.elements ?? [])
         .filter((e) => e.singleRow)
@@ -199,6 +208,7 @@ export async function runSuite(
               overwrite: options.overwrite ?? true,
               domOut: domFile,
               selectors,
+              minVisible: screen.minVisible,
               minTarget: screen.minTarget ?? manifest.minTarget,
               auditBackdrop: screen.auditBackdrop ?? manifest.auditBackdrop ?? Boolean(refPath),
               checkPress: screen.checkPress ?? manifest.checkPress ?? doAudit,
@@ -221,25 +231,24 @@ export async function runSuite(
           if (refPath) {
             const scanOpts: Options = {
               limits: { ...manifest.limits, ...screen.limits },
+              seams: screen.seams,
               roi: screen.roi,
               ignore: screen.ignore,
               shift: screen.shift ?? manifest.shift,
               alignSearch: screen.alignSearch ?? manifest.alignSearch,
               rules: plan,
             }
-            const report = await inspect(
-              refPath,
-              renderFile,
-              itemDir,
-              scanOpts,
-              dom ?? undefined,
-              undefined,
-              screen.ignoreSelectors,
-              screen.ignorePad ?? 2,
-              screen.componentSelectors,
-              screen.componentLimit ?? 12,
+            const report = await inspect(refPath, renderFile, itemDir, scanOpts, {
+              dom: dom ?? undefined,
+              ignoreSelectors: screen.ignoreSelectors,
+              ignorePad: screen.ignorePad,
+              componentSelectors: screen.componentSelectors,
+              componentLimit: screen.componentLimit,
               layout,
-            )
+              requireAudit: doAudit,
+            })
+            if (report.seams) item.seamCount = report.seams.count
+            item.feedbackFile = path.join(itemDir, 'feedback.md')
             item.mean = report.mean
             item.peak = report.peak
             item.hotCount = report.hotCount

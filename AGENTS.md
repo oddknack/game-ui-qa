@@ -20,6 +20,37 @@ pnpm qa scan reference.png actual.png report-001
 
 Inspect the first capture for a wrong route, loading state, missing fonts or cookies. Verify that both images show the same state. Use a unique output path. For single-image geometry checks use `pnpm qa check rules.json actual.png`. Review low edge coverage manually. Full-frame scan needs no predefined boxes.
 
+### Require layout, visibility and seams in a loop
+
+Start from this report-only job. Change the executable path, URL, selectors, viewport and region before running. Use a reviewed layout file in design coordinates. Include every required layout selector in the DOM capture. Remove `layout` if there is no coordinate contract.
+
+```json
+{
+  "target": "reference.png",
+  "layout": "dialog.layout.json",
+  "requireAudit": true,
+  "capture": [
+    "node",
+    "../game-ui-qa/dist/cli/index.js",
+    "capture",
+    "http://127.0.0.1:5173/",
+    "390",
+    "844",
+    "{actual}",
+    "#dialog",
+    "--dom-out",
+    "{dom}",
+    "--selectors",
+    "#dialog,#icon,#close",
+    "--min-visible",
+    "0.95"
+  ],
+  "options": { "exactSize": true, "seams": { "minLength": 70, "contrast": 8 } }
+}
+```
+
+Keep `--audit` for standalone capture. In a loop its nonzero exit would stop the renderer before the fixer receives evidence. Use `requireAudit` with `--dom-out` instead. The loop checks `audit.status` and layout drift independently of pixel similarity. Use separate runs for full screens and seam-sensitive regions because `roi` limits the whole raster comparison. Check clipping against the captured state and verify hit targets separately. A seam candidate may be a shifted straight edge. Inspect both sides of the reported boundary before changing the layer.
+
 ## 3. Choose the execution mode
 
 **Read-only:** Record the command, return code, dimensions and report path. Send the generated task only to the authorized implementation agent. After a change, take a fresh screenshot and rerun the original check.

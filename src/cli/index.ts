@@ -17,13 +17,13 @@ const help = `game-ui-qa
   scan <reference> <render> <directory> [--strict | options.json]
        [--roi x,y,w,h] [--ignore x,y,w,h] [--ignore-selectors s1,s2] [--ignore-pad px]
        [--check-selectors s1,s2] [--component-limit pct] [--layout screen.layout.json]
-       [--shift 0..2] [--align-search 0..64] [--dom dom.json] [--overwrite]
+       [--seams minLength,contrast] [--shift 0..2] [--align-search 0..64] [--dom dom.json] [--overwrite]
   init-layout <reference> <dom.json> <out.layout.json>
               [--overlay out.png] [--id name] [--tolerance px] [--selectors s1,s2] [--overwrite]
   check <rules.json> <render> [reference] [--dom dom.json] [--overlay out.png]
   capture <local-url> <width> <height> <out.png> [ready-selector]
           [--storage json-or-file] [--click selector] [--wait-ms n] [--timeout-ms n] [--dpr 1..3]
-          [--dom-out file.json] [--selectors s1,s2] [--min-target px] [--audit]
+          [--dom-out file.json] [--selectors s1,s2] [--min-target px] [--min-visible ratio] [--audit]
           [--audit-backdrop] [--check-press] [--press-selectors s1,s2] [--max-press-shift px]
           [--single-row-selectors s1,s2] [--overwrite]
   capture <local-url> --viewports w1xh1,w2xh2 --out-dir <dir> [--ready selector] [capture flags]
@@ -110,6 +110,7 @@ async function main([action, ...args]: string[]) {
     const { pos, values, bools } = splitFlags(
       args,
       new Set([
+        '--seams',
         '--roi',
         '--ignore',
         '--ignore-selectors',
@@ -131,6 +132,13 @@ async function main([action, ...args]: string[]) {
       : optFile
         ? JSON.parse(await fs.readFile(optFile, 'utf8'))
         : {}
+    const seamFlags = values.get('--seams')
+    if (seamFlags) {
+      const parts = seamFlags[0].split(',')
+      if (parts.length !== 2 || seamFlags.length !== 1)
+        throw Error('Expected --seams minLength,contrast')
+      options.seams = { minLength: Number(parts[0]), contrast: Number(parts[1]) }
+    }
     const rois = values.get('--roi')
     if (rois?.length) options.roi = parseBox(rois[rois.length - 1], '--roi')
     const ignores = values.get('--ignore')
@@ -165,19 +173,14 @@ async function main([action, ...args]: string[]) {
     if ((ignoreSelectors?.length || checkSelectors?.length || layout) && !dom)
       throw Error('--ignore-selectors, --check-selectors, and --layout require --dom <dom.json>')
     await fs.mkdir(outDir, { recursive: bools.has('--overwrite') })
-    const r = await inspect(
-      refPath,
-      actualPath,
-      outDir,
-      options,
+    const r = await inspect(refPath, actualPath, outDir, options, {
       dom,
-      undefined,
       ignoreSelectors,
       ignorePad,
-      checkSelectors,
+      componentSelectors: checkSelectors,
       componentLimit,
       layout,
-    )
+    })
     console.log(feedback(r))
     return r.status === 'pass' ? 0 : 1
   }
@@ -250,6 +253,7 @@ async function main([action, ...args]: string[]) {
         '--dpr',
         '--dom-out',
         '--selectors',
+        '--min-visible',
         '--min-target',
         '--press-selectors',
         '--max-press-shift',
@@ -275,6 +279,9 @@ async function main([action, ...args]: string[]) {
         ?.flatMap((s) => s.split(','))
         .map((s) => s.trim())
         .filter(Boolean),
+      minVisible: values.has('--min-visible')
+        ? Number(values.get('--min-visible')!.at(-1))
+        : undefined,
       minTarget: values.has('--min-target')
         ? Number(values.get('--min-target')!.at(-1))
         : undefined,

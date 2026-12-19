@@ -50,6 +50,23 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
     if (r.masked) notes.push(r.masked + ' masked px')
     lines.push('Scan mask: ' + notes.join(', ') + '.')
   }
+  if (r.audit) {
+    lines.push(`DOM audit: ${r.audit.status} (${r.audit.issues.length} issues).`)
+    for (const issue of r.audit.issues.slice(0, 12))
+      lines.push(`- ${issue.kind} at ${issue.selector}: ${issue.detail}`)
+  }
+  if (r.seams) {
+    const { minLength, contrast, count, findings } = r.seams
+    lines.push(
+      `Seam candidates: ${count} (minimum ${minLength}px, excess contrast >= ${contrast}/255).`,
+    )
+    if (count)
+      lines.push(
+        'Check layer boundaries, sprite crops and shifted straight edges in these regions:',
+      )
+    for (const f of findings)
+      lines.push(`- ${f.axis} [${f.box.join(',')}], ${f.length}px, mean excess ${f.meanExcess}/255`)
+  }
   if (r.alignmentHint) {
     const h = r.alignmentHint
     const fmt = (n: number) => (n > 0 ? '+' + n : String(n))
@@ -139,19 +156,40 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
     }
   return lines.join('\n') + '\n'
 }
+interface InspectionContext {
+  dom?: DomSnapshot
+  prev?: Pick<Report, 'mean' | 'peak' | 'aspect'>
+  ignoreSelectors?: string[]
+  ignorePad?: number
+  componentSelectors?: string[]
+  componentLimit?: number
+  layout?: ScreenLayout
+  requireAudit?: boolean
+}
 export async function inspect(
   target: string,
   actual: string,
   out: string,
   options: Options = {},
-  dom?: DomSnapshot,
-  prev?: Pick<Report, 'mean' | 'peak' | 'aspect'>,
-  ignoreSelectors?: string[],
-  ignorePad = 2,
-  componentSelectors?: string[],
-  componentLimit = 12,
-  layout?: ScreenLayout,
+  {
+    dom,
+    prev,
+    ignoreSelectors,
+    ignorePad = 2,
+    componentSelectors,
+    componentLimit = 12,
+    layout,
+    requireAudit,
+  }: InspectionContext = {},
 ) {
+  if (layout && !dom) throw Error('Layout requires a DOM snapshot')
+  if (
+    requireAudit &&
+    (!dom?.audit ||
+      !Array.isArray(dom.audit.issues) ||
+      dom.audit.status !== (dom.audit.issues.length ? 'fail' : 'pass'))
+  )
+    throw Error('Expected a consistent DOM audit in {dom}')
   const a = await decode(target),
     b = await decode(actual)
   const domIgnores = ignoreBoxesFromDom(dom, ignoreSelectors, [a.width, a.height], ignorePad)
@@ -160,6 +198,10 @@ export async function inspect(
     : options
   const data = new Uint8ClampedArray(a.width * a.height * 4)
   const r = scan(a, b, scanOptions, data)
+  if (requireAudit && dom) {
+    r.audit = dom.audit
+    if (dom.audit.status === 'fail') r.status = 'fail'
+  }
   if (options.rules) {
     const resolved = resolvePlanSelectors(options.rules, [b.width, b.height], dom)
     r.checks = analyze(a, b, resolved)

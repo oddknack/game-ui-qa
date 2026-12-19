@@ -34,6 +34,9 @@ export function formatSuiteGalleryHtml(summary: SuiteSummary, outDir: string): s
       if (it.peak !== undefined) {
         metrics.push(`<span class="chip">Peak: <b>${escapeHtml(String(it.peak))}%</b></span>`)
       }
+      if (it.seamCount !== undefined) {
+        metrics.push(`<span class="chip">Seams: <b>${escapeHtml(String(it.seamCount))}</b></span>`)
+      }
       if (it.componentsTotal !== undefined) {
         metrics.push(
           `<span class="chip">Components: <b>${it.componentsPassed ?? 0}/${it.componentsTotal}</b></span>`,
@@ -67,6 +70,10 @@ export function formatSuiteGalleryHtml(summary: SuiteSummary, outDir: string): s
         renderHref && renderHref !== imgHref
           ? `<a class="raw-link" href="${escapeHtml(renderHref)}" target="_blank" rel="noopener">Render</a>`
           : ''
+      const feedbackHref = relHref(outDir, it.feedbackFile)
+      const feedbackLink = feedbackHref
+        ? `<a class="raw-link" href="${escapeHtml(feedbackHref)}" target="_blank" rel="noopener">Feedback</a>`
+        : ''
       const layoutHref = relHref(outDir, it.layoutOverlayFile)
       const layoutLink = layoutHref
         ? `<a class="raw-link" href="${escapeHtml(layoutHref)}" target="_blank" rel="noopener">Layout</a>`
@@ -78,6 +85,7 @@ export function formatSuiteGalleryHtml(summary: SuiteSummary, outDir: string): s
       <span class="vp">${escapeHtml(it.viewport.join('x'))}</span>
       ${rawLink}
       ${layoutLink}
+      ${feedbackLink}
     </div>
     <span class="badge ${statusClass}">${escapeHtml(it.status.toUpperCase())}</span>
   </header>

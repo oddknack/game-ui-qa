@@ -103,7 +103,22 @@ export interface AlignmentHint {
   alignedMean: number
   improvement: number
 }
+export interface SeamOptions {
+  minLength: number
+  contrast: number
+}
+export interface SeamFinding {
+  axis: 'horizontal' | 'vertical'
+  box: Box
+  length: number
+  meanExcess: number
+}
+export interface SeamReport extends SeamOptions {
+  count: number
+  findings: SeamFinding[]
+}
 export interface Options {
+  seams?: SeamOptions
   tile?: number
   limits?: Partial<Limits>
   rules?: Plan
@@ -114,6 +129,8 @@ export interface Options {
   alignSearch?: number
 }
 export interface Report {
+  seams?: SeamReport
+  audit?: DomSnapshot['audit']
   status: 'pass' | 'fail'
   target: Size
   actual: Size
@@ -140,6 +157,7 @@ export interface DomRectInfo {
   selector: string
   box: Box
   visible: boolean
+  intersectionRatio?: number
   overflowX: boolean
   overflowY: boolean
   pseudoBefore?: Box
@@ -176,6 +194,7 @@ export interface DomSnapshot {
   }
 }
 export interface SuiteScreen {
+  seams?: SeamOptions
   id: string
   url: string
   viewport?: Size
@@ -193,6 +212,7 @@ export interface SuiteScreen {
   pressSelectors?: string[]
   maxPressShift?: number
   singleRowSelectors?: string[]
+  minVisible?: number
   minTarget?: number
   reference?: string
   roi?: Box
@@ -228,6 +248,8 @@ export interface SuiteItemResult {
   status: 'pass' | 'fail' | 'error'
   renderFile?: string
   triptychFile?: string
+  feedbackFile?: string
+  seamCount?: number
   domFile?: string
   reportDir?: string
   auditStatus?: 'pass' | 'fail'

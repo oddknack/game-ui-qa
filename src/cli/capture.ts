@@ -20,6 +20,7 @@ export interface CaptureOptions {
   overwrite?: boolean
   domOut?: string
   selectors?: string[]
+  minVisible?: number
   minTarget?: number
   auditBackdrop?: boolean
   checkPress?: boolean
@@ -133,6 +134,13 @@ export async function captureWithBrowser(
   const dpr = options.dpr ?? 1
   const waitMs = options.waitMs ?? 0
   const timeoutMs = options.timeoutMs ?? 15000
+  const { minVisible } = options
+  if (minVisible !== undefined) {
+    if (!Number.isFinite(minVisible) || minVisible <= 0 || minVisible > 1)
+      throw Error('minVisible must be in (0, 1]')
+    if (!options.selectors?.length || !options.domOut)
+      throw Error('minVisible requires selectors and DOM output or audit')
+  }
   const minTarget = options.minTarget ?? 44
   validateViewport(width, height, dpr)
   if (!Number.isFinite(waitMs) || waitMs < 0 || waitMs > 30000)
@@ -240,7 +248,8 @@ export async function captureWithBrowser(
 
     if (!options.domOut) return null
     const evalOut = await page.evaluate(
-      ({
+      async ({
+        requiredRatio,
         urlStr,
         vp,
         scale,
@@ -248,6 +257,7 @@ export async function captureWithBrowser(
         minT,
         singleRowSels,
       }: {
+        requiredRatio: number | undefined
         urlStr: string
         vp: Size
         scale: number
@@ -308,6 +318,7 @@ export async function captureWithBrowser(
           return cls ? `${tag}.${cls}` : tag
         }
 
+        const observed = new Map<Element, DomRectInfo[]>()
         const elements: Record<string, DomRectInfo> = {}
         const queryList = selectors.length
           ? selectors
@@ -328,6 +339,11 @@ export async function captureWithBrowser(
           if (pb) info.pseudoBefore = pb
           if (pa) info.pseudoAfter = pa
           elements[sel] = info
+          if (selectors.length && info.visible) {
+            const group = observed.get(el) ?? []
+            group.push(info)
+            observed.set(el, group)
+          }
         }
 
         const issues: DomAuditIssue[] = []
@@ -568,8 +584,22 @@ export async function captureWithBrowser(
               .split(/\s+/)
               .filter((t) => parseFloat(t) > 0).length
             if (cols < 2) return
-            // Skip intentional symmetric grids (e.g. 3x2 = 6 items or 2x6 = 12 items)
-            if (kids.length % cols === 0) return
+            // Explicitly placed lower rows are intentional. A single-row
+            // contract still wins when supplied by the caller.
+            const lower = kids.filter((_, i) => rects[i].top - minTop > minH * 0.45)
+            if (
+              lower.every((c) => {
+                const row = getComputedStyle(c).gridRowStart
+                return row !== 'auto' && !row.startsWith('span')
+              })
+            )
+              return
+            // A mixed grid may pair a control with a label or version cell.
+            // Count all in-flow cells before diagnosing a lone action.
+            const cells = Array.from(container.children).filter(
+              (c) => isVisible(c) && !['absolute', 'fixed'].includes(getComputedStyle(c).position),
+            )
+            if (cells.length % cols === 0) return
             // Only flag orphan-wrapped action rows (e.g. 3 cols with 4 buttons leaving 1 orphan button on row 2)
             if (kids.length > cols * 2) return
           }
@@ -629,6 +659,50 @@ export async function captureWithBrowser(
           })
         }
 
+        // The layout box can be entirely outside an ancestor's scrollport.
+        // Use the browser's intersection geometry for explicit selectors only.
+        if (observed.size) {
+          await new Promise<void>((resolve, reject) => {
+            const observer = new IntersectionObserver((entries) => {
+              for (const entry of entries) {
+                const group = observed.get(entry.target)
+                if (!group) continue
+                for (const info of group) {
+                  info.intersectionRatio = entry.intersectionRatio
+                  if (!entry.intersectionRatio) info.visible = false
+                }
+                observed.delete(entry.target)
+              }
+              if (!observed.size) {
+                clearTimeout(timer)
+                observer.disconnect()
+                resolve()
+              }
+            })
+            const timer = window.setTimeout(() => {
+              observer.disconnect()
+              reject(Error('Timed out measuring selector intersections'))
+            }, 3000)
+            for (const el of observed.keys()) observer.observe(el)
+          })
+        }
+        if (requiredRatio !== undefined) {
+          for (const selector of new Set(selectors)) {
+            const info = elements[selector]
+            const ratio = info?.intersectionRatio ?? 0
+            if (ratio < requiredRatio)
+              issues.push({
+                kind: 'clipped',
+                selector,
+                box: info?.box,
+                detail: !info
+                  ? 'required selector missing'
+                  : info.intersectionRatio === undefined
+                    ? 'required selector hidden'
+                    : `visible area ${round1(ratio * 100)}% below ${requiredRatio * 100}% after viewport and ancestor clipping`,
+              })
+          }
+        }
         const snap: DomSnapshot = {
           url: urlStr,
           viewport: vp,
@@ -644,6 +718,7 @@ export async function captureWithBrowser(
         return { snap, textSlots }
       },
       {
+        requiredRatio: minVisible,
         urlStr: url.href,
         vp: [width, height] as Size,
         scale: dpr,

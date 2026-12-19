@@ -1,5 +1,6 @@
 import type { AlignmentHint, Raster, Options, Report, Box } from '../core/types.js'
 import { pixelDifference } from './difference.js'
+import { detectSeams } from './seams.js'
 export const STRICT = { exactSize: true, limits: { mean: 0, peak: 0, aspect: 0 } } as const
 
 function findAlignmentHint(
@@ -147,9 +148,17 @@ export function scan(
     throw Error('exactSize must be boolean')
   for (const key of Object.keys(options))
     if (
-      !['limits', 'exactSize', 'tile', 'rules', 'roi', 'ignore', 'shift', 'alignSearch'].includes(
-        key,
-      )
+      ![
+        'limits',
+        'exactSize',
+        'tile',
+        'rules',
+        'roi',
+        'ignore',
+        'shift',
+        'alignSearch',
+        'seams',
+      ].includes(key)
     )
       throw Error('Unknown scan option: ' + key)
   for (const key of Object.keys(options.limits ?? {}))
@@ -276,7 +285,12 @@ export function scan(
       actual: r.box.map((n, i) => Math.round(n * (i % 2 ? b.height / H : b.width / W))) as Box,
     }))
   const dimensionsMatch = W === b.width && H === b.height
+  const seams =
+    options.seams === undefined
+      ? undefined
+      : detectSeams(a, b, [rx0, ry0, rw, rh], ignored, options.seams)
   const pass =
+    !seams?.count &&
     (!options.exactSize || dimensionsMatch) &&
     mean <= limits.mean &&
     peak <= limits.peak &&
@@ -296,6 +310,7 @@ export function scan(
     limits,
     regions,
   }
+  if (seams) report.seams = seams
   if (options.roi) report.roi = options.roi
   if (options.ignore?.length) report.ignore = options.ignore
   if (shift > 0) report.shift = shift
