@@ -12,7 +12,12 @@ import {
 } from '../src/core/regions.js'
 import { buildTriptych, renderCirclesOverlay } from '../src/core/overlay.js'
 import { backdropFindingsToIssues, detectBakedTextLeaks } from '../src/core/backdrop.js'
-import { buildLayoutFromDom, renderLayoutOverlay, validateLayout } from '../src/core/layout.js'
+import {
+  validateLayoutSchema,
+  buildLayoutFromDom,
+  renderLayoutOverlay,
+  validateLayout,
+} from '../src/core/layout.js'
 import { fixture, samplePlan } from '../src/core/fixture.js'
 import { feedback } from '../src/cli/report.js'
 import { formatSuiteGalleryHtml } from '../src/cli/gallery.js'
@@ -572,6 +577,32 @@ test('buildLayoutFromDom, validateLayout, and renderLayoutOverlay enforce design
   const exact = validateLayout(layout, dom)
   assert.ok(exact.every((f) => f.status === 'pass' && f.maxError <= 1))
 
+  const locked = validateLayoutSchema({
+    ...layout,
+    elements: [{ ...layout.elements[0], typography: { fontWeight: '700' } }],
+  })
+  assert.match(validateLayout(locked, dom)[0].note!, /no evidence/)
+  const badge = dom.elements[layout.elements[0].selector]
+  badge.typography = {
+    fontSize: '14px',
+    fontFamily: 'sans-serif',
+    fontWeight: '700',
+    letterSpacing: '1px',
+    lineHeight: '18px',
+    webkitTextStrokeWidth: '0.5px',
+  }
+  assert.equal(validateLayout(locked, dom)[0].status, 'pass')
+  badge.typography.fontWeight = '400'
+  assert.match(validateLayout(locked, dom)[0].note!, /fontWeight expected 700 but observed 400/)
+  assert.throws(
+    () =>
+      validateLayoutSchema({
+        ...layout,
+        elements: [{ ...layout.elements[0], typography: { weight: 400 } }],
+      }),
+    /Invalid typography/,
+  )
+
   // Shift #cta down by 12 design px -> must fail with drift note
   const shiftedDom: DomSnapshot = {
     ...dom,
@@ -592,4 +623,104 @@ test('buildLayoutFromDom, validateLayout, and renderLayoutOverlay enforce design
     drifted,
   )
   assert.deepEqual([overlay.width, overlay.height], [baseImg.width, baseImg.height])
+})
+
+test('reserved space catches overlap within drift tolerance and permits touching edges', () => {
+  const plan = {
+    id: 'touch',
+    designSize: [400, 400],
+    tolerancePx: 6,
+    elements: [
+      { id: 'tip', selector: '#tip', box: [10, 10, 120, 60], avoidOverlapWith: ['action'] },
+      { id: 'action', selector: '#action', box: [110, 70, 90, 90] },
+    ],
+  }
+  const dom: DomSnapshot = {
+    url: 'http://localhost/',
+    viewport: [200, 200],
+    dpr: 2,
+    elements: {
+      '#tip': {
+        selector: '#tip',
+        box: [5, 5, 60, 30],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+      '#action': {
+        selector: '#action',
+        box: [55, 35, 45, 45],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+    },
+    audit: { status: 'pass', minTarget: 44, horizontalOverflow: false, issues: [] },
+  }
+  const layout = validateLayoutSchema(plan)
+  assert.ok(validateLayout(layout, dom).every((f) => f.status === 'pass'))
+  dom.elements['#tip'].box[1] += 2
+  const [tip, button] = validateLayout(layout, dom)
+  assert.equal(tip.status, 'fail')
+  assert.equal(button.status, 'pass')
+  assert.match(tip.note!, /overlap with #action by 10x2 CSS px/)
+  dom.elements['#action'].visible = false
+  assert.equal(validateLayout(layout, dom)[1].status, 'fail')
+  for (const invalid of [['missing'], ['tip'], [], ['action', 'action']]) {
+    plan.elements[0].avoidOverlapWith = invalid
+    assert.throws(() => validateLayoutSchema(plan), /avoidOverlapWith/)
+  }
+})
+
+test('overflow is opt-in per axis and fails on missing evidence even with an exact box', () => {
+  const title = { id: 'title', box: [0, 0, 80, 20], selector: '#title' }
+  const plan = (noOverflow?: unknown) =>
+    validateLayoutSchema({ id: 'case', designSize: [80, 20], elements: [{ ...title, noOverflow }] })
+  const dom: DomSnapshot = {
+    url: 'http://localhost/',
+    viewport: [80, 20],
+    dpr: 1,
+    audit: { status: 'pass', horizontalOverflow: false, minTarget: 44, issues: [] },
+    elements: {
+      '#title': {
+        selector: '#title',
+        visible: true,
+        box: [0, 0, 80, 20],
+        overflowX: true,
+        overflowY: false,
+        overflowPx: [5, 1],
+      },
+    },
+  }
+  const check = (v?: unknown) => validateLayout(plan(v), dom)[0]
+  assert.equal(check().status, 'pass')
+  assert.equal(check('y').status, 'pass')
+  assert.match(check('both').note!, /overflow x by 5 CSS px/)
+  assert.equal(check('x').status, 'fail')
+  Reflect.deleteProperty(dom.elements['#title'], 'overflowX')
+  assert.match(check('x').note!, /no evidence/)
+  assert.throws(() => plan('xy'), /noOverflow/)
+})
+
+test('pixel incidence uses active pixels and distinguishes low amplitude changes', () => {
+  const a = { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(255) }
+  const b = { ...a, data: a.data.slice() }
+  b.data[0] = 254
+  const report = scan(a, b, { roi: [0, 0, 2, 1] })
+  assert.equal(report.changedPct, 50)
+  assert.equal(scan(a, b, { limits: { changedPct: 24 } }).status, 'fail')
+  assert.equal(scan(a, b, { limits: { changedPct: 25 } }).status, 'pass')
+  assert.throws(() => scan(a, b, { limits: { changedPct: 101 } }), /changedPct/)
+  assert.ok(report.mean < 1)
+})
+
+test('layout accepts positive subpixel separators and rejects empty rectangles', () => {
+  const rule = (height: number) =>
+    validateLayoutSchema({
+      id: 'scaled',
+      designSize: [375, 667],
+      elements: [{ id: 'rule', selector: '.rule', box: [0, 10, 330, height] }],
+    })
+  assert.equal(rule(0.96).elements[0]?.box[3], 0.96)
+  for (const height of [0, -1]) assert.throws(() => rule(height), /Invalid box/)
 })

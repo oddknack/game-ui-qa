@@ -1,3 +1,5 @@
+import { validateFrame } from './frame.js'
+import { createHash } from 'node:crypto'
 import { chromium } from 'playwright'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -73,15 +75,26 @@ function validateManifest(manifest: SuiteManifest) {
   if (!manifest || !Array.isArray(manifest.screens) || !manifest.screens.length)
     throw Error('Suite manifest must contain a non-empty screens array')
   if (manifest.screens.length > 100) throw Error('Suite manifest allows at most 100 screens')
+  for (const spec of [manifest, ...manifest.screens])
+    if (spec.exactSize !== undefined && typeof spec.exactSize !== 'boolean')
+      throw Error('exactSize must be boolean')
   const seen = new Set<string>()
+  const outputs = new Set<string>()
   for (const s of manifest.screens) {
     if (typeof s.id !== 'string' || !SAFE_ID.test(s.id) || s.id === '.' || s.id === '..')
       throw Error('Invalid screen id: ' + String(s.id))
     if (seen.has(s.id)) throw Error('Duplicate screen id: ' + s.id)
+    if (s.frame !== undefined) validateFrame(s.frame)
     seen.add(s.id)
     resolveScreenUrl(s.url, manifest.baseUrl)
     const dpr = s.dpr ?? manifest.dpr ?? 1
-    for (const [w, h] of resolveViewports(s, manifest.viewport)) validateViewport(w, h, dpr)
+    const sizes = resolveViewports(s, manifest.viewport)
+    for (const [w, h] of sizes) {
+      validateViewport(w, h, dpr)
+      const slug = (sizes.length > 1 ? s.id + '-' + w + 'x' + h : s.id).toLowerCase()
+      if (outputs.has(slug)) throw Error('Duplicate output directory: ' + slug)
+      outputs.add(slug)
+    }
   }
 }
 
@@ -122,6 +135,11 @@ export function formatSuiteMarkdown(summary: SuiteSummary): string {
       `| ${it.id} | ${vp} | ${audit} | ${mean} | ${peak} | ${align} | ${comps} | ${rules} | ${st} |`,
     )
   }
+  const seamItems = summary.items.filter((it) => it.seamCount !== undefined)
+  if (seamItems.length) {
+    lines.push('', '## Seam candidates', '')
+    for (const it of seamItems) lines.push(`- [${it.id}](./${it.id}/feedback.md) · ${it.seamCount}`)
+  }
   return lines.join('\n') + '\n'
 }
 
@@ -136,6 +154,9 @@ export async function runSuite(
   validateManifest(manifest)
   const manifestDir = path.dirname(path.resolve(manifestPath))
   const onlySet = options.only?.length ? new Set(options.only) : null
+  if (onlySet && [...onlySet].some((id) => !manifest.screens.some((s) => s.id === id)))
+    throw Error('Unknown screen in --only filter')
+  const { screens: _screens, baseUrl: _base, ...defaults } = manifest
   const screens = onlySet ? manifest.screens.filter((s) => onlySet.has(s.id)) : manifest.screens
   if (!screens.length) throw Error('No screens matched --only filter')
 
@@ -152,6 +173,7 @@ export async function runSuite(
         typeof screen.rules === 'string'
           ? JSON.parse(await fs.readFile(path.resolve(manifestDir, screen.rules), 'utf8'))
           : screen.rules
+      if (plan !== undefined && !Array.isArray(plan?.checks)) throw Error('Invalid rules plan')
       const layout: ScreenLayout | undefined =
         typeof screen.layout === 'string'
           ? validateLayoutSchema(
@@ -160,6 +182,10 @@ export async function runSuite(
           : screen.layout
             ? validateLayoutSchema(screen.layout)
             : undefined
+      if (screen.seams !== undefined && !screen.reference)
+        throw Error('Seams require a reference image')
+      if ((screen.minVisible !== undefined || screen.auditBands) && screen.audit === false)
+        throw Error('minVisible and auditBands require audit')
       const selectors = collectSelectors(screen, plan, layout)
       const layoutSingleRows = (layout?.elements ?? [])
         .filter((e) => e.singleRow)
@@ -183,6 +209,40 @@ export async function runSuite(
           reportDir: itemDir,
         }
         try {
+          const ref = refPath ? await fs.readFile(refPath) : undefined
+          if (
+            screen.referenceSha256 !== undefined &&
+            (!ref || createHash('sha256').update(ref).digest('hex') !== screen.referenceSha256)
+          )
+            throw Error('Frozen reference missing or changed for ' + screen.id)
+          const hash = createHash('sha256')
+          hash.update(
+            JSON.stringify({
+              version: 1,
+              browser: browser.version(),
+              defaults,
+              screen: {
+                ...screen,
+                url: url.protocol + '//' + url.hostname + url.pathname + url.search + url.hash,
+                reference: !!ref,
+                rules: plan,
+                layout,
+              },
+              vp,
+            }),
+          )
+          if (ref) hash.update(ref)
+          item.contractId = hash.digest('hex')
+          item.coverage = !ref
+            ? 'no-reference'
+            : screen.roi ||
+                screen.ignore?.length ||
+                screen.ignoreSelectors?.length ||
+                (screen.shift ?? manifest.shift)
+              ? 'partial'
+              : 'frame'
+          const failures: string[] = []
+          item.failures = failures
           const dom = await captureWithBrowser(
             browser,
             url,
@@ -196,10 +256,13 @@ export async function runSuite(
               timeoutMs: screen.timeoutMs ?? manifest.timeoutMs,
               localStorage: normalizeStorage(screen.storage),
               clicks: screen.clicks,
+              frame: screen.frame,
               overwrite: options.overwrite ?? true,
               domOut: domFile,
               selectors,
+              minVisible: screen.minVisible,
               minTarget: screen.minTarget ?? manifest.minTarget,
+              auditBands: screen.auditBands,
               auditBackdrop: screen.auditBackdrop ?? manifest.auditBackdrop ?? Boolean(refPath),
               checkPress: screen.checkPress ?? manifest.checkPress ?? doAudit,
               pressSelectors: screen.pressSelectors,
@@ -207,6 +270,7 @@ export async function runSuite(
               singleRowSelectors: singleRowSelectors.length ? singleRowSelectors : undefined,
             },
           )
+          if (screen.frame) item.frame = screen.frame
           if (dom) {
             item.auditStatus = dom.audit.status
             item.auditIssues = dom.audit.issues.length
@@ -216,35 +280,53 @@ export async function runSuite(
                 .map((i) => `${i.kind}@${i.selector}: ${i.detail}`)
             }
             item.runtimeErrors = dom.errors?.length ?? 0
+            if (doAudit)
+              for (const issue of dom.audit.issues)
+                failures.push('audit:' + issue.kind + '@' + issue.selector)
             if (doAudit && dom.audit.status === 'fail') item.status = 'fail'
           }
-          if (refPath) {
+          if (ref) {
             const scanOpts: Options = {
+              exactSize: screen.exactSize ?? manifest.exactSize,
               limits: { ...manifest.limits, ...screen.limits },
+              seams: screen.seams,
               roi: screen.roi,
               ignore: screen.ignore,
               shift: screen.shift ?? manifest.shift,
               alignSearch: screen.alignSearch ?? manifest.alignSearch,
               rules: plan,
             }
-            const report = await inspect(
-              refPath,
-              renderFile,
-              itemDir,
-              scanOpts,
-              dom ?? undefined,
-              undefined,
-              screen.ignoreSelectors,
-              screen.ignorePad ?? 2,
-              screen.componentSelectors,
-              screen.componentLimit ?? 12,
+            const report = await inspect(ref, renderFile, itemDir, scanOpts, {
+              dom: dom ?? undefined,
+              ignoreSelectors: screen.ignoreSelectors,
+              ignorePad: screen.ignorePad,
+              componentSelectors: screen.componentSelectors,
+              componentLimit: screen.componentLimit,
               layout,
-            )
+              requireAudit: doAudit,
+            })
+            item.hotspots = report.contributions?.filter((x) => x.framePoints > 0).slice(0, 4)
+            for (const f of report.layout ?? [])
+              if (f.status !== 'pass') failures.push('layout:' + f.id)
+            for (const f of report.components ?? [])
+              if (f.status !== 'pass') failures.push('component:' + f.selector)
+            for (const f of report.checks ?? [])
+              if (f.status !== 'pass') failures.push(f.kind + ':' + f.name)
+            item.changedPct = report.changedPct
+            if (report.changedPct > (report.limits.changedPct ?? 100)) failures.push('changedPct')
+            if (report.exactSize && !report.dimensionsMatch) failures.push('dimensions')
+            if (report.seams?.count) failures.push('seams')
+            for (const key of ['mean', 'peak', 'aspect'] as const)
+              if (report[key] > report.limits[key]) failures.push(key)
+            if (report.seams) item.seamCount = report.seams.count
+            item.feedbackFile = path.join(itemDir, 'feedback.md')
             item.mean = report.mean
             item.peak = report.peak
             item.hotCount = report.hotCount
             item.triptychFile = path.join(itemDir, 'triptych.png')
             if (report.alignmentHint) item.alignmentHint = report.alignmentHint
+            if (report.checks?.some((c) => c.metrics))
+              item.detailFile = path.join(itemDir, 'details.png')
             if (report.checks?.length) {
               item.checksTotal = report.checks.length
               item.checksPassed = report.checks.filter((c) => c.status === 'pass').length
@@ -265,10 +347,12 @@ export async function runSuite(
               path.join(itemDir, 'layout-report.json'),
               JSON.stringify(lf, null, 2) + '\n',
             )
+            for (const f of lf) if (f.status !== 'pass') failures.push('layout:' + f.id)
             item.layoutTotal = lf.length
             item.layoutPassed = lf.filter((x) => x.status === 'pass').length
             if (lf.some((x) => x.status !== 'pass')) item.status = 'fail'
-          } else if (plan) {
+          }
+          if (!refPath && plan) {
             const actualImg = await decode(renderFile)
             const resolved = resolvePlanSelectors(
               plan,
@@ -286,6 +370,7 @@ export async function runSuite(
                 renderCirclesOverlay(actualImg, findings),
               )
             }
+            for (const f of findings) if (f.status !== 'pass') failures.push(f.kind + ':' + f.name)
             item.checksTotal = findings.length
             item.checksPassed = findings.filter((c) => c.status === 'pass').length
             if (findings.some((c) => c.status !== 'pass')) item.status = 'fail'

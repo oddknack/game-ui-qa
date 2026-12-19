@@ -1,4 +1,6 @@
-import { chromium, type Browser } from 'playwright'
+import { deadline, pauseAnimations, setFrameClock } from './frame.js'
+import type { Frame } from '../core/types.js'
+import { chromium, type Browser, type Page, type Request } from 'playwright'
 import fs from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -9,9 +11,11 @@ import {
   detectBakedTextLeaks,
   type TextSlotSample,
 } from '../core/backdrop.js'
+import { detectBands } from '../core/bands.js'
 import { decodeBuffer } from './images.js'
 
 export interface CaptureOptions {
+  frame?: Frame
   dpr?: number
   waitMs?: number
   timeoutMs?: number
@@ -20,7 +24,9 @@ export interface CaptureOptions {
   overwrite?: boolean
   domOut?: string
   selectors?: string[]
+  minVisible?: number
   minTarget?: number
+  auditBands?: boolean
   auditBackdrop?: boolean
   checkPress?: boolean
   pressSelectors?: string[]
@@ -121,6 +127,39 @@ export function validateViewport(width: number, height: number, dpr: number) {
   if (!Number.isFinite(dpr) || dpr < 1 || dpr > 3) throw Error('dpr must be between 1 and 3')
 }
 
+// CSS images requested by a scene transition are not part of document.images.
+// Track visual resources only. Polling APIs and analytics must not delay capture.
+function visualAssets(page: Page, frozen = false) {
+  const pending = new Set<Request>()
+  page.on('request', (req) => {
+    if (['image', 'font', 'stylesheet'].includes(req.resourceType())) pending.add(req)
+  })
+  const finish = (req: Request) => {
+    pending.delete(req)
+  }
+  page.on('requestfinished', finish)
+  page.on('requestfailed', finish)
+  return async (budget: number) => {
+    const deadline = Date.now() + budget
+    do {
+      while (pending.size && Date.now() < deadline) await page.waitForTimeout(20)
+      if (pending.size)
+        throw Error('Visual resources still loading at capture deadline: ' + pending.size)
+      // Flush style changes that can start further background requests.
+      if (frozen) {
+        await page.evaluate(() => document.documentElement.getBoundingClientRect().width)
+        await page.waitForTimeout(35)
+      } else
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            ),
+        )
+    } while (pending.size)
+  }
+}
+
 export async function captureWithBrowser(
   browser: Browser,
   url: URL,
@@ -133,6 +172,14 @@ export async function captureWithBrowser(
   const dpr = options.dpr ?? 1
   const waitMs = options.waitMs ?? 0
   const timeoutMs = options.timeoutMs ?? 15000
+  if (options.auditBands && !options.domOut) throw Error('auditBands requires DOM output or audit')
+  const { minVisible } = options
+  if (minVisible !== undefined) {
+    if (!Number.isFinite(minVisible) || minVisible <= 0 || minVisible > 1)
+      throw Error('minVisible must be in (0, 1]')
+    if (!options.selectors?.length || !options.domOut)
+      throw Error('minVisible requires selectors and DOM output or audit')
+  }
   const minTarget = options.minTarget ?? 44
   validateViewport(width, height, dpr)
   if (!Number.isFinite(waitMs) || waitMs < 0 || waitMs > 30000)
@@ -144,6 +191,7 @@ export async function captureWithBrowser(
 
   const context = await browser.newContext({
     viewport: { width, height },
+    ...(options.frame ? { timezoneId: 'UTC' } : {}),
     deviceScaleFactor: dpr,
     reducedMotion: 'reduce',
     serviceWorkers: 'block',
@@ -152,6 +200,9 @@ export async function captureWithBrowser(
   const brokenAssets: { url: string; detail: string }[] = []
   try {
     const page = await context.newPage()
+    const { frame } = options
+    if (frame !== undefined) await setFrameClock(page, frame)
+    const waitForAssets = visualAssets(page, !!frame)
     page.setDefaultTimeout(timeoutMs)
     page.on('pageerror', (err) => {
       if (runtimeErrors.length < 50) runtimeErrors.push('pageerror: ' + err.message)
@@ -189,10 +240,21 @@ export async function captureWithBrowser(
       const response = await page.goto(url.href, { waitUntil: 'load', timeout: timeoutMs })
       if (!response?.ok() || new URL(page.url()).origin !== url.origin)
         throw Error('Preview failed or redirected to a different origin')
+      if (frame?.boot)
+        await page.locator(frame.boot).first().waitFor({ state: 'attached', timeout: timeoutMs })
       for (const clickSel of options.clicks ?? []) {
+        if (frame?.stepMs) await deadline(page.clock.runFor(frame.stepMs), timeoutMs)
         const loc = page.locator(clickSel).first()
         await loc.waitFor({ state: 'visible', timeout: timeoutMs })
         await loc.click({ timeout: timeoutMs })
+      }
+      if (frame) {
+        // Remove hover left by input steps before comparing a neutral frame.
+        if (options.clicks?.length) await page.mouse.move(0, 0)
+        if (waitMs) await page.waitForTimeout(waitMs)
+        await waitForAssets(timeoutMs)
+        if (frame.advanceMs) await deadline(page.clock.runFor(frame.advanceMs), timeoutMs)
+        await pauseAnimations(page, frame.advanceMs)
       }
       if (selector)
         await page.locator(selector).first().waitFor({ state: 'visible', timeout: timeoutMs })
@@ -211,16 +273,18 @@ export async function captureWithBrowser(
       }
       throw Error(extras.length ? base + '\n' + extras.join('\n') : base)
     }
-    await page.evaluate(
-      async (imgBudgetMs: number) => {
-        await document.fonts.ready
+    if (!frame && waitMs > 0) await page.waitForTimeout(waitMs)
+    await waitForAssets(timeoutMs)
+    await deadline(
+      page.evaluate(async (imgBudgetMs: number) => {
         const imgs = Array.from(document.querySelectorAll('img')).filter((img) => {
           const r = img.getBoundingClientRect()
           return r.width > 0.5 && r.height > 0.5
         })
         await Promise.race([
-          Promise.all(
-            imgs.map((img) =>
+          Promise.all([
+            document.fonts.ready,
+            ...imgs.map((img) =>
               img.complete
                 ? img.decode?.().catch(() => {})
                 : new Promise<void>((resolve) => {
@@ -228,19 +292,25 @@ export async function captureWithBrowser(
                     img.addEventListener('error', () => resolve(), { once: true })
                   }),
             ),
+          ]),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(Error('Timed out decoding visible assets')), imgBudgetMs),
           ),
-          new Promise<void>((resolve) => setTimeout(resolve, imgBudgetMs)),
         ])
-      },
-      Math.min(timeoutMs, 3000),
+      }, timeoutMs),
+      timeoutMs + 100,
     )
-    if (waitMs > 0) await page.waitForTimeout(waitMs)
-    const png = await page.screenshot({ animations: 'disabled', caret: 'hide', fullPage: false })
+    const png = await page.screenshot({
+      animations: frame ? 'allow' : 'disabled',
+      caret: 'hide',
+      fullPage: false,
+    })
     await writeFile(file, png, { flag: options.overwrite ? 'w' : 'wx' })
 
     if (!options.domOut) return null
     const evalOut = await page.evaluate(
-      ({
+      async ({
+        requiredRatio,
         urlStr,
         vp,
         scale,
@@ -248,6 +318,7 @@ export async function captureWithBrowser(
         minT,
         singleRowSels,
       }: {
+        requiredRatio: number | undefined
         urlStr: string
         vp: Size
         scale: number
@@ -256,8 +327,10 @@ export async function captureWithBrowser(
         singleRowSels: string[]
       }) => {
         const round1 = (n: number) => Math.round(n * 10) / 10
-        const isVisible = (el: Element) => {
-          if (el.closest('[inert], [hidden], [aria-hidden="true"]')) return false
+        // ARIA controls the accessibility tree. Painted decoration still has
+        // geometry, even when screen readers should skip it.
+        const isPainted = (el: Element) => {
+          if (el.closest('[hidden]')) return false
           const checkVis = (
             el as Element & {
               checkVisibility?: (opts?: {
@@ -280,6 +353,8 @@ export async function captureWithBrowser(
           const r = el.getBoundingClientRect()
           return r.width > 0.5 && r.height > 0.5
         }
+        const isVisible = (el: Element) =>
+          !el.closest('[inert], [aria-hidden="true"]') && isPainted(el)
         const pseudoBox = (el: Element, pseudo: '::before' | '::after'): Box | undefined => {
           const cs = getComputedStyle(el, pseudo)
           if (!cs.content || cs.content === 'none' || cs.display === 'none') return undefined
@@ -308,18 +383,72 @@ export async function captureWithBrowser(
           return cls ? `${tag}.${cls}` : tag
         }
 
+        const observed = new Map<Element, DomRectInfo[]>()
         const elements: Record<string, DomRectInfo> = {}
         const queryList = selectors.length
           ? selectors
           : Array.from(document.querySelectorAll('[id]')).map((el) => '#' + el.id)
         for (const sel of queryList) {
-          const el = document.querySelector(sel)
+          // Stacked scenes may share layer names. A hidden match from the
+          // previous scene must not shadow the current painted layer.
+          const candidates = Array.from(document.querySelectorAll(sel))
+          const el =
+            candidates.find((c) => c.closest(':modal') && isPainted(c)) ??
+            candidates.find(isPainted) ??
+            candidates[0]
           if (!el) continue
           const r = el.getBoundingClientRect()
+          const cs = getComputedStyle(el)
           const info: DomRectInfo = {
+            paint: Object.fromEntries(
+              [
+                'width',
+                'height',
+                'left',
+                'top',
+                'transform',
+                'translate',
+                'scale',
+                'opacity',
+                'contain',
+                'background-size',
+                'background-position',
+                'background-color',
+                'background-repeat',
+                'background-origin',
+                'background-clip',
+                'box-sizing',
+                'image-rendering',
+                'filter',
+                'backdrop-filter',
+                'object-fit',
+                'object-position',
+                'overflow',
+                'isolation',
+                'z-index',
+                'mix-blend-mode',
+                'will-change',
+                'border-radius',
+                'padding',
+                'margin',
+                'position',
+              ].map((key) => [key, cs.getPropertyValue(key)]),
+            ),
+            typography: {
+              fontFamily: cs.fontFamily,
+              fontWeight: cs.fontWeight,
+              fontSize: cs.fontSize,
+              lineHeight: cs.lineHeight,
+              letterSpacing: cs.letterSpacing,
+              webkitTextStrokeWidth: cs.webkitTextStrokeWidth,
+            },
             selector: sel,
             box: [round1(r.x), round1(r.y), round1(r.width), round1(r.height)],
-            visible: isVisible(el),
+            visible: isPainted(el),
+            overflowPx: [
+              Math.max(0, el.scrollWidth - el.clientWidth),
+              Math.max(0, el.scrollHeight - el.clientHeight),
+            ],
             overflowX: el.scrollWidth > el.clientWidth + 1,
             overflowY: el.scrollHeight > el.clientHeight + 1,
           }
@@ -328,15 +457,45 @@ export async function captureWithBrowser(
           if (pb) info.pseudoBefore = pb
           if (pa) info.pseudoAfter = pa
           elements[sel] = info
+          if (selectors.length && info.visible) {
+            const group = observed.get(el) ?? []
+            group.push(info)
+            observed.set(el, group)
+          }
         }
 
         const issues: DomAuditIssue[] = []
         const horizontalOverflow = document.documentElement.scrollWidth > vp[0] + 1
         if (horizontalOverflow) {
+          // An inert or transparent layer can still widen the document. Inspect
+          // layout boxes without mutating the page or changing the audit verdict.
+          const width = document.documentElement.scrollWidth
+          const edges = new Set<string>()
+          for (const el of document.querySelectorAll('body *')) {
+            const rect = el.getBoundingClientRect()
+            const right = rect.right + window.scrollX
+            if (rect.width <= 0 || Math.abs(right - width) > 1) continue
+            if (getComputedStyle(el).position === 'fixed') continue
+            let parent = el.parentElement
+            while (parent && parent !== document.body) {
+              if (
+                getComputedStyle(parent).overflowX !== 'visible' &&
+                parent.getBoundingClientRect().right + window.scrollX < right - 1
+              )
+                break
+              parent = parent.parentElement
+            }
+            if (parent && parent !== document.body) continue
+            const inert = el.closest('[inert]')
+            const context = inert ? ` (inert: ${describeEl(inert)})` : ''
+            edges.add(`${describeEl(el)}${context} at ${round1(right)}px`)
+            if (edges.size === 3) break
+          }
+          const hint = edges.size ? `. Check right edges: ${[...edges].join(', ')}` : ''
           issues.push({
             kind: 'viewport-overflow',
             selector: 'html',
-            detail: `scrollWidth ${document.documentElement.scrollWidth}px exceeds viewport ${vp[0]}px`,
+            detail: `scrollWidth ${width}px exceeds viewport ${vp[0]}px${hint}`,
           })
         }
         const inScrollAxis = (el: Element, axis: 'x' | 'y', rect: DOMRect) => {
@@ -430,8 +589,54 @@ export async function captureWithBrowser(
           if (r.height <= 112 || r.width / Math.max(1, r.height) >= 1.65) {
             type IconPart = { tag: string; left: number; right: number; cx: number }
             const icons: IconPart[] = []
+            // A compact row of repeated stars in a nested
+            // wrapper may have a slightly lifted, scaled center star.
+            // Require separate silhouettes, even after transforms.
+            const ratings = new Set<Element>()
+            for (const group of btn.querySelectorAll('div,span')) {
+              const members = Array.from(group.children)
+              if (
+                members.length < 3 ||
+                !members.every((el) => el instanceof HTMLImageElement && isVisible(el))
+              )
+                continue
+              const images = members as HTMLImageElement[]
+              if (
+                !images[0].currentSrc ||
+                !images.every((el) => el.currentSrc === images[0].currentSrc)
+              )
+                continue
+              const boxes = images
+                .map((el) => el.getBoundingClientRect())
+                .sort((a, b) => a.left - b.left)
+              const first = boxes[0]
+              if (
+                boxes.every(
+                  (b, i) =>
+                    Math.abs(b.width - first.width) <= first.width * 0.12 &&
+                    Math.abs(b.height - first.height) <= first.height * 0.12 &&
+                    Math.abs(b.top - first.top) <= first.height * 0.25 &&
+                    (!i ||
+                      (b.left >= boxes[i - 1].right - 0.5 &&
+                        b.left - boxes[i - 1].right <= first.width / 2)),
+                )
+              ) {
+                ratings.add(group)
+              }
+            }
             for (const child of Array.from(btn.querySelectorAll('img, svg'))) {
               if (!isVisible(child)) continue
+              if (child.parentElement && ratings.has(child.parentElement)) {
+                if (child !== child.parentElement.firstElementChild) continue
+                const groupBox = child.parentElement.getBoundingClientRect()
+                icons.push({
+                  tag: 'rating',
+                  left: groupBox.left,
+                  right: groupBox.right,
+                  cx: groupBox.left + groupBox.width / 2,
+                })
+                continue
+              }
               const cr = child.getBoundingClientRect()
               if (cr.width < 8 || cr.height < 8) continue
               if (cr.width >= r.width * 0.82 && cr.height >= r.height * 0.82) continue
@@ -521,8 +726,11 @@ export async function captureWithBrowser(
             const tr = getTextUnionRect(el)
             if (tr) {
               const hasBgImg = Boolean(cs.backgroundImage && cs.backgroundImage.includes('url('))
-              const padL = Math.min(parseFloat(cs.paddingLeft) || 0, r.width * 0.25)
-              const padR = Math.min(parseFloat(cs.paddingRight) || 0, r.width * 0.25)
+              // Range and DOMRect use viewport pixels. Padding is pre-transform.
+              const scaleX =
+                el instanceof HTMLElement && el.offsetWidth ? r.width / el.offsetWidth : 1
+              const padL = Math.min((parseFloat(cs.paddingLeft) || 0) * scaleX, r.width * 0.25)
+              const padR = Math.min((parseFloat(cs.paddingRight) || 0) * scaleX, r.width * 0.25)
               const insetL = hasBgImg ? Math.max(padL, 3) : padL
               const insetR = hasBgImg ? Math.max(padR, 3) : padR
               const bleedL = r.left + insetL - tr.left
@@ -568,8 +776,22 @@ export async function captureWithBrowser(
               .split(/\s+/)
               .filter((t) => parseFloat(t) > 0).length
             if (cols < 2) return
-            // Skip intentional symmetric grids (e.g. 3x2 = 6 items or 2x6 = 12 items)
-            if (kids.length % cols === 0) return
+            // Explicitly placed lower rows are intentional. A single-row
+            // contract still wins when supplied by the caller.
+            const lower = kids.filter((_, i) => rects[i].top - minTop > minH * 0.45)
+            if (
+              lower.every((c) => {
+                const row = getComputedStyle(c).gridRowStart
+                return row !== 'auto' && !row.startsWith('span')
+              })
+            )
+              return
+            // A mixed grid may pair a control with a label or version cell.
+            // Count all in-flow cells before diagnosing a lone action.
+            const cells = Array.from(container.children).filter(
+              (c) => isPainted(c) && !['absolute', 'fixed'].includes(getComputedStyle(c).position),
+            )
+            if (cells.length % cols === 0) return
             // Only flag orphan-wrapped action rows (e.g. 3 cols with 4 buttons leaving 1 orphan button on row 2)
             if (kids.length > cols * 2) return
           }
@@ -591,7 +813,7 @@ export async function captureWithBrowser(
 
         // 4. Broken <img> elements
         for (const img of Array.from(document.querySelectorAll('img'))) {
-          if (!isVisible(img)) continue
+          if (!isPainted(img) || img.closest('[inert]')) continue
           if (img.complete && img.naturalWidth === 0) {
             const r = img.getBoundingClientRect()
             issues.push({
@@ -629,6 +851,50 @@ export async function captureWithBrowser(
           })
         }
 
+        // The layout box can be entirely outside an ancestor's scrollport.
+        // Use the browser's intersection geometry for explicit selectors only.
+        if (observed.size) {
+          await new Promise<void>((resolve, reject) => {
+            const observer = new IntersectionObserver((entries) => {
+              for (const entry of entries) {
+                const group = observed.get(entry.target)
+                if (!group) continue
+                for (const info of group) {
+                  info.intersectionRatio = entry.intersectionRatio
+                  if (!entry.intersectionRatio) info.visible = false
+                }
+                observed.delete(entry.target)
+              }
+              if (!observed.size) {
+                clearTimeout(timer)
+                observer.disconnect()
+                resolve()
+              }
+            })
+            const timer = window.setTimeout(() => {
+              observer.disconnect()
+              reject(Error('Timed out measuring selector intersections'))
+            }, 3000)
+            for (const el of observed.keys()) observer.observe(el)
+          })
+        }
+        if (requiredRatio !== undefined) {
+          for (const selector of new Set(selectors)) {
+            const info = elements[selector]
+            const ratio = info?.intersectionRatio ?? 0
+            if (ratio < requiredRatio)
+              issues.push({
+                kind: 'clipped',
+                selector,
+                box: info?.box,
+                detail: !info
+                  ? 'required selector missing'
+                  : info.intersectionRatio === undefined
+                    ? 'required selector hidden'
+                    : `visible area ${round1(ratio * 100)}% below ${requiredRatio * 100}% after viewport and ancestor clipping`,
+              })
+          }
+        }
         const snap: DomSnapshot = {
           url: urlStr,
           viewport: vp,
@@ -644,6 +910,7 @@ export async function captureWithBrowser(
         return { snap, textSlots }
       },
       {
+        requiredRatio: minVisible,
         urlStr: url.href,
         vp: [width, height] as Size,
         scale: dpr,
@@ -676,7 +943,7 @@ export async function captureWithBrowser(
           '* { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; -webkit-text-stroke-color: transparent !important; }',
       })
       const backdropPng = await page.screenshot({
-        animations: 'disabled',
+        animations: frame ? 'allow' : 'disabled',
         caret: 'hide',
         fullPage: false,
       })
@@ -830,6 +1097,15 @@ export async function captureWithBrowser(
       snapshot.audit.issues.push(...pressIssues)
     }
 
+    if (options.auditBands) {
+      for (const { axis, thickness } of detectBands(await decodeBuffer(png))) {
+        snapshot.audit.issues.push({
+          kind: 'viewport-bands',
+          selector: 'html',
+          detail: `paired ${axis} margins about ${+(thickness / dpr).toFixed(1)} CSS px each with abrupt inner edges. Check background coverage and sizing containers.`,
+        })
+      }
+    }
     snapshot.audit.status = snapshot.audit.issues.length === 0 ? 'pass' : 'fail'
     if (runtimeErrors.length) snapshot.errors = runtimeErrors
     await writeFile(options.domOut, JSON.stringify(snapshot, null, 2) + '\n', {

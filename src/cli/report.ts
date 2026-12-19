@@ -7,10 +7,11 @@ import {
   ignoreBoxesFromDom,
   resolvePlanSelectors,
 } from '../core/regions.js'
+import { renderDetailMap } from '../core/details.js'
 import { scan } from '../core/scan.js'
 import { buildTriptych, renderCirclesOverlay } from '../core/overlay.js'
 import { renderLayoutOverlay, validateLayout } from '../core/layout.js'
-import { decode, saveImage } from './images.js'
+import { decode, decodeBuffer, saveImage } from './images.js'
 
 export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspect'>) {
   const lines = [
@@ -34,6 +35,13 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
       '% (limit ' +
       r.limits.aspect +
       '%).',
+    r.changed + ' pixels differ (' + Number(r.changedPct.toPrecision(6)) + '% of compared pixels).',
+    ...(r.limits.changedPct !== undefined
+      ? ['Changed pixel limit ' + r.limits.changedPct + '%.']
+      : []),
+    ...(r.exactSize && !r.dimensionsMatch
+      ? ['Exact dimensions required. Capture at the target size.']
+      : []),
     r.hotCount + ' tiles exceed the peak limit. Check the images for the underlying cause.',
   ]
   if (prev) {
@@ -49,6 +57,37 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
     if (r.shift) notes.push('shift tolerance ' + r.shift + 'px')
     if (r.masked) notes.push(r.masked + ' masked px')
     lines.push('Scan mask: ' + notes.join(', ') + '.')
+  }
+  if (r.audit) {
+    lines.push(`DOM audit: ${r.audit.status} (${r.audit.issues.length} issues).`)
+    for (const issue of r.audit.issues.slice(0, 12))
+      lines.push(`- ${issue.kind} at ${issue.selector}: ${issue.detail}`)
+  }
+  if (r.contributions?.length && r.mean > 0) {
+    lines.push('Largest contributions to the frame mean (disjoint reference regions):')
+    for (const row of r.contributions.filter((x) => x.framePoints > 0).slice(0, 6)) {
+      const move = row.alignmentHint
+      const name = row.selector ?? 'Outside layout boxes'
+      lines.push(
+        `- ${name}: ${row.framePoints.toFixed(3)} percentage points (${row.sharePct.toFixed(1)}% of error, local mean ${row.mean.toFixed(2)}%).`,
+      )
+      if (move)
+        lines.push(
+          `  Try moving content by (${move.actualDx}, ${move.actualDy}) render pixels. Estimated local mean ${move.alignedMean}%. Verify in a new capture.`,
+        )
+    }
+  }
+  if (r.seams) {
+    const { minLength, contrast, count, findings } = r.seams
+    lines.push(
+      `Seam candidates: ${count} (minimum ${minLength}px, excess contrast >= ${contrast}/255).`,
+    )
+    if (count)
+      lines.push(
+        'Check layer boundaries, sprite crops and shifted straight edges in these regions:',
+      )
+    for (const f of findings)
+      lines.push(`- ${f.axis} [${f.box.join(',')}], ${f.length}px, mean excess ${f.meanExcess}/255`)
   }
   if (r.alignmentHint) {
     const h = r.alignmentHint
@@ -77,8 +116,18 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
   if (r.mean > r.limits.mean || r.peak > r.limits.peak)
     for (const v of r.regions)
       lines.push('- Reference [' + v.box + '] / render [' + v.actual + '] / ' + v.error + '%')
+  if (r.checks?.some((v) => v.metrics))
+    lines.push(
+      'See details.png in reference coordinates. Cyan: missing. Red: extra. Gray: shared signal. Highlight and ink masks are pixel views, not the aggregate scores.',
+    )
   for (const v of r.checks || [])
     if (v.status !== 'pass') {
+      if (v.metrics) {
+        lines.push(
+          `- ${v.name} (${v.kind}) ${v.status}: ${v.value}% (limit ${v.limit}%). Reference [${v.referenceBox}], render [${v.box}]. ${v.note}`,
+        )
+        continue
+      }
       const extra =
         v.kind === 'concentric' && v.offsetPx !== undefined
           ? ' offset=' + v.offsetPx + 'px'
@@ -139,30 +188,57 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
     }
   return lines.join('\n') + '\n'
 }
+interface InspectionContext {
+  dom?: DomSnapshot
+  prev?: Pick<Report, 'mean' | 'peak' | 'aspect'>
+  ignoreSelectors?: string[]
+  ignorePad?: number
+  componentSelectors?: string[]
+  componentLimit?: number
+  layout?: ScreenLayout
+  requireAudit?: boolean
+}
 export async function inspect(
-  target: string,
+  target: string | Buffer,
   actual: string,
   out: string,
   options: Options = {},
-  dom?: DomSnapshot,
-  prev?: Pick<Report, 'mean' | 'peak' | 'aspect'>,
-  ignoreSelectors?: string[],
-  ignorePad = 2,
-  componentSelectors?: string[],
-  componentLimit = 12,
-  layout?: ScreenLayout,
+  {
+    dom,
+    prev,
+    ignoreSelectors,
+    ignorePad = 2,
+    componentSelectors,
+    componentLimit = 12,
+    layout,
+    requireAudit,
+  }: InspectionContext = {},
 ) {
-  const a = await decode(target),
+  if (layout && !dom) throw Error('Layout requires a DOM snapshot')
+  if (
+    requireAudit &&
+    (!dom?.audit ||
+      !Array.isArray(dom.audit.issues) ||
+      dom.audit.status !== (dom.audit.issues.length ? 'fail' : 'pass'))
+  )
+    throw Error('Expected a consistent DOM audit in {dom}')
+  const a = typeof target === 'string' ? await decode(target) : await decodeBuffer(target),
     b = await decode(actual)
   const domIgnores = ignoreBoxesFromDom(dom, ignoreSelectors, [a.width, a.height], ignorePad)
   const scanOptions: Options = domIgnores.length
     ? { ...options, ignore: [...(options.ignore ?? []), ...domIgnores] }
     : options
   const data = new Uint8ClampedArray(a.width * a.height * 4)
-  const r = scan(a, b, scanOptions, data)
-  if (options.rules) {
+  const r = scan(a, b, scanOptions, data, layout)
+  if (requireAudit && dom) {
+    r.audit = dom.audit
+    if (dom.audit.status === 'fail') r.status = 'fail'
+  }
+  if (options.rules !== undefined) {
     const resolved = resolvePlanSelectors(options.rules, [b.width, b.height], dom)
     r.checks = analyze(a, b, resolved)
+    if (r.checks.some((c) => c.metrics))
+      await saveImage(path.join(out, 'details.png'), renderDetailMap(a, b, r.checks))
     if (r.checks.some((c) => c.status !== 'pass')) r.status = 'fail'
   }
   if (componentSelectors?.length && dom) {

@@ -69,6 +69,8 @@ test('CLI distinguishes pass, visual failure and operational error', async (t) =
   assert.equal(cli('scan', 'target.png', 'render.png', 'changed').status, 1)
   assert.equal(cli('scan', 'target.png', 'render.png', 'changed').status, 2)
   assert.equal(cli('scan', 'target.png', 'render.png', 'changed', '--overwrite').status, 1)
+  assert.equal(cli('scan', 'target.png', 'target.png', 'seams', '--seams', '8,3').status, 0)
+  assert.equal(cli('scan', 'target.png', 'target.png', 'bad', '--seams', '8').status, 2)
   // Verify triptych.png is produced alongside heatmap.png
   const tripStat = await fs.stat(path.join(dir, 'changed/triptych.png'))
   assert.ok(tripStat.size > 0)
@@ -78,4 +80,54 @@ test('CLI distinguishes pass, visual failure and operational error', async (t) =
   assert.equal(cli('check', 'rules.json', 'render.png', '--overlay', 'circles.png').status, 1)
   const ovStat = await fs.stat(path.join(dir, 'circles.png'))
   assert.ok(ovStat.size > 0)
+})
+
+test('a matching raster still needs a passing DOM audit and the protected layout', async (t) => {
+  const { dir, run } = await setup(t)
+  const layout = 'expected.json'
+  await fs.writeFile(
+    path.join(dir, layout),
+    JSON.stringify({
+      id: 'dialog',
+      designSize: [100, 100],
+      elements: [{ id: 'icon', selector: '#icon', box: [10, 10, 30, 30] }],
+    }),
+  )
+  const snapshot = {
+    viewport: [100, 100],
+    dpr: 1,
+    elements: { '#icon': { visible: true, box: [30, 10, 30, 30] } },
+    audit: {
+      status: 'fail',
+      issues: [{ selector: '#icon', kind: 'clipped', detail: 'visible area 50%' }],
+    },
+  }
+  const capture = [
+    process.execPath,
+    '-e',
+    `const fs = require('node:fs');fs.copyFileSync('render.png',process.argv[1]);fs.copyFileSync('state.json',process.argv[2])`,
+    '{actual}',
+    '{dom}',
+  ]
+  const job = { target: 'render.png', requireAudit: true, capture, layout }
+  await fs.writeFile(path.join(dir, 'state.json'), JSON.stringify(snapshot))
+  const result = await run(job)
+  assert.equal(result.status, 'awaiting-agent')
+  const prompt = await fs.readFile(path.join(result.dir, 'round-0/task.md'), 'utf8')
+  assert.match(prompt, /clipped at #icon/)
+  assert.match(prompt, /Layout icon/)
+  const fix = [
+    process.execPath,
+    '-e',
+    `const s=require('./state.json');s.audit={status:'pass',issues:[]};s.elements['#icon'].box[0]=10;require('node:fs').writeFileSync('state.json',JSON.stringify(s))`,
+  ]
+  const repaired = await run({ ...job, fix })
+  assert.equal(repaired.status, 'pass')
+  assert.deepEqual(
+    repaired.history.map((r) => r.status),
+    ['fail', 'pass'],
+  )
+  await assert.rejects(run({ requireAudit: true }), /write to \{dom\}/)
+  await fs.writeFile(path.join(dir, 'state.json'), '{}')
+  await assert.rejects(run(job), /consistent DOM audit/)
 })

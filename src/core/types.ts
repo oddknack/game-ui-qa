@@ -6,10 +6,47 @@ export interface Raster {
 }
 export type Size = [number, number]
 export type Box = [number, number, number, number]
-export type RuleKind = 'circle' | 'pixels' | 'scale' | 'concentric'
+export type RuleKind =
+  'circle' | 'pixels' | 'scale' | 'concentric' | 'contour' | 'font-weight' | 'highlight'
 export type EdgePolarity = 'auto' | 'same' | 'any'
 export type PseudoKind = '::before' | '::after'
+export type DetailMetrics =
+  | {
+      kind: 'contour'
+      threshold: number
+      tolerancePx: number
+      edgeSource: 'visible' | 'alpha'
+      referenceBounds: Box | null
+      actualBounds: Box | null
+      referenceEdges: number
+      actualEdges: number
+      missingPct: number
+      extraPct: number
+    }
+  | {
+      kind: 'font-weight'
+      threshold: number
+      ink: 'light' | 'dark'
+      referenceWidth: number
+      actualWidth: number
+      referenceCoverage: number
+      actualCoverage: number
+    }
+  | {
+      kind: 'highlight'
+      threshold: number
+      referenceCenter: Size | null
+      actualCenter: Size | null
+      referenceEnergy: number
+      actualEnergy: number
+      referencePeak: number
+      actualPeak: number
+    }
 export interface Rule {
+  threshold?: number
+  tolerancePx?: number
+  edgeSource?: 'visible' | 'alpha'
+  ink?: 'light' | 'dark'
   name: string
   kind: RuleKind
   box: Box
@@ -37,6 +74,9 @@ export interface Fit {
   quadrants?: [number, number, number, number]
 }
 export interface Finding {
+  metrics?: DetailMetrics
+  referenceBox?: Box
+  note?: string
   name: string
   kind: RuleKind
   box: Box
@@ -49,6 +89,7 @@ export interface Finding {
   status: 'pass' | 'fail' | 'review'
 }
 export interface Limits {
+  changedPct?: number
   mean: number
   peak: number
   aspect: number
@@ -64,7 +105,19 @@ export interface ComponentFinding {
   status: 'pass' | 'fail'
   note?: string
 }
+export const typographyKeys = [
+  'fontFamily',
+  'fontWeight',
+  'fontSize',
+  'lineHeight',
+  'letterSpacing',
+  'webkitTextStrokeWidth',
+] as const
+export type Typography = Record<(typeof typographyKeys)[number], string>
 export interface LayoutElementSpec {
+  noOverflow?: 'x' | 'y' | 'both'
+  typography?: Partial<Typography>
+  avoidOverlapWith?: string[]
   id: string
   selector: string
   box: Box
@@ -103,7 +156,22 @@ export interface AlignmentHint {
   alignedMean: number
   improvement: number
 }
+export interface SeamOptions {
+  minLength: number
+  contrast: number
+}
+export interface SeamFinding {
+  axis: 'horizontal' | 'vertical'
+  box: Box
+  length: number
+  meanExcess: number
+}
+export interface SeamReport extends SeamOptions {
+  count: number
+  findings: SeamFinding[]
+}
 export interface Options {
+  seams?: SeamOptions
   tile?: number
   limits?: Partial<Limits>
   rules?: Plan
@@ -113,7 +181,19 @@ export interface Options {
   shift?: number
   alignSearch?: number
 }
+export interface Contribution {
+  alignmentHint?: AlignmentHint
+  id: string | null
+  selector: string | null
+  pixels: number
+  mean: number
+  framePoints: number
+  sharePct: number
+}
 export interface Report {
+  contributions?: Contribution[]
+  seams?: SeamReport
+  audit?: DomSnapshot['audit']
   status: 'pass' | 'fail'
   target: Size
   actual: Size
@@ -122,6 +202,7 @@ export interface Report {
   mean: number
   peak: number
   aspect: number
+  changedPct: number
   changed: number
   tile: number
   hotCount: number
@@ -137,9 +218,13 @@ export interface Report {
   alignmentHint?: AlignmentHint
 }
 export interface DomRectInfo {
+  paint?: Record<string, string>
+  typography?: Typography
   selector: string
   box: Box
   visible: boolean
+  intersectionRatio?: number
+  overflowPx?: Size
   overflowX: boolean
   overflowY: boolean
   pseudoBefore?: Box
@@ -151,6 +236,7 @@ export interface DomAuditIssue {
     | 'text-overflow'
     | 'text-bleed'
     | 'viewport-overflow'
+    | 'viewport-bands'
     | 'clipped'
     | 'broken-image'
     | 'broken-asset'
@@ -175,7 +261,19 @@ export interface DomSnapshot {
     issues: DomAuditIssue[]
   }
 }
+export interface Frame {
+  epochMs: number
+  seed: number
+  advanceMs: number
+  stepMs?: number
+  boot?: string
+}
+
 export interface SuiteScreen {
+  frame?: Frame
+  referenceSha256?: string
+  exactSize?: boolean
+  seams?: SeamOptions
   id: string
   url: string
   viewport?: Size
@@ -188,11 +286,13 @@ export interface SuiteScreen {
   storage?: Record<string, unknown>
   selectors?: string[]
   audit?: boolean
+  auditBands?: boolean
   auditBackdrop?: boolean
   checkPress?: boolean
   pressSelectors?: string[]
   maxPressShift?: number
   singleRowSelectors?: string[]
+  minVisible?: number
   minTarget?: number
   reference?: string
   roi?: Box
@@ -208,6 +308,7 @@ export interface SuiteScreen {
   layout?: string | ScreenLayout
 }
 export interface SuiteManifest {
+  exactSize?: boolean
   baseUrl?: string
   viewport?: Size
   dpr?: number
@@ -223,11 +324,20 @@ export interface SuiteManifest {
   screens: SuiteScreen[]
 }
 export interface SuiteItemResult {
+  frame?: Frame
+  changedPct?: number
+  contractId?: string
+  coverage?: 'frame' | 'partial' | 'no-reference'
+  failures?: string[]
+  hotspots?: Contribution[]
   id: string
   viewport: Size
   status: 'pass' | 'fail' | 'error'
   renderFile?: string
   triptychFile?: string
+  detailFile?: string
+  feedbackFile?: string
+  seamCount?: number
   domFile?: string
   reportDir?: string
   auditStatus?: 'pass' | 'fail'

@@ -1,0 +1,26 @@
+{
+  "size": [640, 1387],
+  "checks": [
+    {
+      "name": "Settings silhouette",
+      "kind": "contour",
+      "box": [530, 100, 90, 90],
+      "limit": 15,
+      "tolerancePx": 2
+    },
+    {
+      "name": "Play label",
+      "kind": "font-weight",
+      "box": [212, 985, 216, 64],
+      "ink": "dark",
+      "limit": 12
+    },
+    {
+      "name": "Gold rim",
+      "kind": "highlight",
+      "box": [120, 950, 400, 24],
+      "threshold": 190,
+      "limit": 25
+    }
+  ]
+}

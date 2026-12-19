@@ -11,23 +11,25 @@ import type { Box, DomSnapshot, Options, ScreenLayout, Size } from '../core/type
 import { decode, saveImage } from './images.js'
 import { loop } from './loop.js'
 import { capture, captureBatch, type CaptureOptions } from './capture.js'
+import { formatTriage, triage } from './triage.js'
 import { formatSuiteMarkdown, runSuite } from './suite.js'
 
 const help = `game-ui-qa
   scan <reference> <render> <directory> [--strict | options.json]
        [--roi x,y,w,h] [--ignore x,y,w,h] [--ignore-selectors s1,s2] [--ignore-pad px]
-       [--check-selectors s1,s2] [--component-limit pct] [--layout screen.layout.json]
-       [--shift 0..2] [--align-search 0..64] [--dom dom.json] [--overwrite]
+       [--rules rules.json] [--check-selectors s1,s2] [--component-limit pct] [--layout screen.layout.json]
+       [--seams minLength,contrast] [--shift 0..2] [--align-search 0..64] [--dom dom.json] [--overwrite]
   init-layout <reference> <dom.json> <out.layout.json>
               [--overlay out.png] [--id name] [--tolerance px] [--selectors s1,s2] [--overwrite]
   check <rules.json> <render> [reference] [--dom dom.json] [--overlay out.png]
   capture <local-url> <width> <height> <out.png> [ready-selector]
           [--storage json-or-file] [--click selector] [--wait-ms n] [--timeout-ms n] [--dpr 1..3]
-          [--dom-out file.json] [--selectors s1,s2] [--min-target px] [--audit]
-          [--audit-backdrop] [--check-press] [--press-selectors s1,s2] [--max-press-shift px]
+          [--dom-out file.json] [--selectors s1,s2] [--min-target px] [--min-visible ratio] [--audit]
+          [--audit-bands] [--audit-backdrop] [--check-press] [--press-selectors s1,s2] [--max-press-shift px]
           [--single-row-selectors s1,s2] [--overwrite]
   capture <local-url> --viewports w1xh1,w2xh2 --out-dir <dir> [--ready selector] [capture flags]
   suite <manifest.json> <out-dir> [--only id1,id2] [--overwrite]
+  triage <summary.json> --goal-mean pct [--baseline previous/summary.json] [--repeat another/summary.json] [--json]
   loop <trusted-job.json>
   --version | -v
 
@@ -110,6 +112,8 @@ async function main([action, ...args]: string[]) {
     const { pos, values, bools } = splitFlags(
       args,
       new Set([
+        '--rules',
+        '--seams',
         '--roi',
         '--ignore',
         '--ignore-selectors',
@@ -131,6 +135,19 @@ async function main([action, ...args]: string[]) {
       : optFile
         ? JSON.parse(await fs.readFile(optFile, 'utf8'))
         : {}
+    const rulesFiles = values.get('--rules')
+    if (rulesFiles) {
+      if (rulesFiles.length !== 1 || options.rules !== undefined)
+        throw Error('Provide exactly one rules plan')
+      options.rules = JSON.parse(await fs.readFile(rulesFiles[0], 'utf8'))
+    }
+    const seamFlags = values.get('--seams')
+    if (seamFlags) {
+      const parts = seamFlags[0].split(',')
+      if (parts.length !== 2 || seamFlags.length !== 1)
+        throw Error('Expected --seams minLength,contrast')
+      options.seams = { minLength: Number(parts[0]), contrast: Number(parts[1]) }
+    }
     const rois = values.get('--roi')
     if (rois?.length) options.roi = parseBox(rois[rois.length - 1], '--roi')
     const ignores = values.get('--ignore')
@@ -164,20 +181,16 @@ async function main([action, ...args]: string[]) {
       : undefined
     if ((ignoreSelectors?.length || checkSelectors?.length || layout) && !dom)
       throw Error('--ignore-selectors, --check-selectors, and --layout require --dom <dom.json>')
+    await fs.mkdir(path.dirname(path.resolve(outDir)), { recursive: true })
     await fs.mkdir(outDir, { recursive: bools.has('--overwrite') })
-    const r = await inspect(
-      refPath,
-      actualPath,
-      outDir,
-      options,
+    const r = await inspect(refPath, actualPath, outDir, options, {
       dom,
-      undefined,
       ignoreSelectors,
       ignorePad,
-      checkSelectors,
+      componentSelectors: checkSelectors,
       componentLimit,
       layout,
-    )
+    })
     console.log(feedback(r))
     return r.status === 'pass' ? 0 : 1
   }
@@ -250,6 +263,7 @@ async function main([action, ...args]: string[]) {
         '--dpr',
         '--dom-out',
         '--selectors',
+        '--min-visible',
         '--min-target',
         '--press-selectors',
         '--max-press-shift',
@@ -258,7 +272,7 @@ async function main([action, ...args]: string[]) {
         '--out-dir',
         '--ready',
       ]),
-      new Set(['--overwrite', '--audit', '--audit-backdrop', '--check-press']),
+      new Set(['--overwrite', '--audit', '--audit-bands', '--audit-backdrop', '--check-press']),
     )
     const storageArg = values.get('--storage')?.at(-1) ?? values.get('--local-storage')?.at(-1)
     const opts: CaptureOptions = {
@@ -275,9 +289,13 @@ async function main([action, ...args]: string[]) {
         ?.flatMap((s) => s.split(','))
         .map((s) => s.trim())
         .filter(Boolean),
+      minVisible: values.has('--min-visible')
+        ? Number(values.get('--min-visible')!.at(-1))
+        : undefined,
       minTarget: values.has('--min-target')
         ? Number(values.get('--min-target')!.at(-1))
         : undefined,
+      auditBands: bools.has('--audit-bands'),
       auditBackdrop: bools.has('--audit-backdrop'),
       checkPress: bools.has('--check-press'),
       pressSelectors: values
@@ -339,6 +357,35 @@ async function main([action, ...args]: string[]) {
       return snap.audit.status === 'pass' ? 0 : 1
     }
     return 0
+  }
+  if (action === 'triage') {
+    const { pos, values, bools } = splitFlags(
+      args,
+      new Set(['--goal-mean', '--baseline', '--repeat']),
+      new Set(['--json']),
+    )
+    const goal = values.get('--goal-mean') ?? [],
+      base = values.get('--baseline') ?? [],
+      repeats = values.get('--repeat') ?? []
+    if (
+      pos.length !== 1 ||
+      goal.length !== 1 ||
+      !goal[0].trim() ||
+      base.length > 1 ||
+      repeats.length > 8 ||
+      (repeats.length && !base.length) ||
+      (base.length && !base[0])
+    )
+      throw Error(help)
+    const read = async (file: string) => JSON.parse(await fs.readFile(file, 'utf8'))
+    const result = triage(
+      await read(pos[0]),
+      Number(goal[0]),
+      base.length ? await read(base[0]) : undefined,
+      await Promise.all(repeats.map(read)),
+    )
+    console.log(bools.has('--json') ? JSON.stringify(result, null, 2) : formatTriage(result))
+    return result.status === 'pass' ? 0 : result.status === 'blocked' ? 2 : 1
   }
   if (action === 'suite') {
     const { pos, values, bools } = splitFlags(args, new Set(['--only']), new Set(['--overwrite']))

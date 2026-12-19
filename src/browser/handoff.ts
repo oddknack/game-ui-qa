@@ -60,6 +60,7 @@ export function handoff(
       '',
       r.kind + ' ' + r.status + ' ' + r.value + '% (limit ' + r.limit + '%)',
     )
+    if (r.note) lines.push(r.note)
     if (ref) mark('Reference', ref, plan.checks[i].box, r.reference)
     mark('Render', actual, r.box, r.shape)
     if (r.shape)

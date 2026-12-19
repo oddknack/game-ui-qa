@@ -1,3 +1,4 @@
+import { typographyKeys } from './types.js'
 import type {
   Box,
   DomSnapshot,
@@ -44,12 +45,47 @@ export function validateLayoutSchema(raw: unknown): ScreenLayout {
       !Array.isArray(item.box) ||
       item.box.length !== 4 ||
       !item.box.every((v) => Number.isFinite(v)) ||
-      Number(item.box[2]) < 1 ||
-      Number(item.box[3]) < 1
+      Number(item.box[2]) <= 0 ||
+      Number(item.box[3]) <= 0
     )
       throw Error('Invalid box for layout element ' + item.id)
+    if (
+      item.noOverflow !== undefined &&
+      item.noOverflow !== 'x' &&
+      item.noOverflow !== 'y' &&
+      item.noOverflow !== 'both'
+    )
+      throw Error('Invalid noOverflow for layout element ' + item.id)
+    const style = item.typography
+    if (
+      style !== undefined &&
+      (!style ||
+        typeof style !== 'object' ||
+        !Object.keys(style).length ||
+        Object.entries(style).some(
+          ([k, v]) =>
+            !typographyKeys.some((key) => key === k) ||
+            typeof v !== 'string' ||
+            !v.trim() ||
+            /[\r\n]/.test(v),
+        ))
+    )
+      throw Error('Invalid typography for layout element ' + item.id)
   }
-  return obj as unknown as ScreenLayout
+  const layout = obj as unknown as ScreenLayout
+  for (const spec of layout.elements) {
+    const ids = spec.avoidOverlapWith
+    if (ids === undefined) continue
+    if (
+      !Array.isArray(ids) ||
+      !ids.length ||
+      ids.length >= layout.elements.length ||
+      new Set(ids).size !== ids.length ||
+      ids.some((id) => id === spec.id || layout.elements.filter((e) => e.id === id).length !== 1)
+    )
+      throw Error('Invalid avoidOverlapWith for layout element ' + spec.id)
+  }
+  return layout
 }
 
 function inferRole(selector: string, box: Box, designSize: Size): LayoutElementSpec['role'] {
@@ -167,8 +203,40 @@ export function validateLayout(layout: ScreenLayout, dom: DomSnapshot): LayoutFi
     const dwErr = Math.round((actual[2] - spec.box[2]) * 10) / 10
     const dhErr = Math.round((actual[3] - spec.box[3]) * 10) / 10
     const maxError = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dwErr), Math.abs(dhErr))
-    const pass = maxError <= tol
+    const notes: string[] = []
+    if (spec.noOverflow) {
+      for (const axis of ['x', 'y'] as const) {
+        if (spec.noOverflow !== 'both' && spec.noOverflow !== axis) continue
+        const overflow = axis === 'x' ? found.overflowX : found.overflowY
+        const amount = found.overflowPx?.[axis === 'x' ? 0 : 1]
+        if (typeof overflow !== 'boolean') notes.push('overflow ' + axis + ' has no evidence')
+        else if (overflow || (amount !== undefined && amount > 1))
+          notes.push('overflow ' + axis + (amount === undefined ? '' : ' by ' + amount + ' CSS px'))
+      }
+    }
+    // Test actual simultaneous screen rectangles, independently of drift.
+    // Rounding to the captured precision makes touching edges unambiguous.
+    for (const id of spec.avoidOverlapWith ?? []) {
+      const other = layout.elements.find((e) => e.id === id)
+      if (!other) throw Error('Unknown overlap target ' + id)
+      const peer = dom.elements[other.selector]
+      if (!peer?.visible) continue // Its own required/optional rule handles absence.
+      const [x, y, w, h] = found.box
+      const [u, v, width, height] = peer.box
+      const overlapX = Math.round(10 * (Math.min(x + w, u + width) - Math.max(x, u))) / 10
+      const overlapY = Math.round(10 * (Math.min(y + h, v + height) - Math.max(y, v))) / 10
+      if (overlapX > 0 && overlapY > 0)
+        notes.push(`overlap with ${other.selector} by ${overlapX}x${overlapY} CSS px`)
+    }
+    for (const key of typographyKeys) {
+      const expected = spec.typography?.[key]
+      const observed = found.typography?.[key]
+      if (expected !== undefined && observed !== expected)
+        notes.push(key + ' expected ' + expected + ' but observed ' + (observed ?? 'no evidence'))
+    }
     const fmt = (n: number) => (n > 0 ? '+' + n : String(n))
+    if (maxError > tol)
+      notes.unshift(`drift dx=${fmt(dx)} dy=${fmt(dy)} dw=${fmt(dwErr)} dh=${fmt(dhErr)}`)
     findings.push({
       id: spec.id,
       selector: spec.selector,
@@ -180,10 +248,8 @@ export function validateLayout(layout: ScreenLayout, dom: DomSnapshot): LayoutFi
       dh: dhErr,
       maxError: Math.round(maxError * 10) / 10,
       tolerance: tol,
-      status: pass ? 'pass' : 'fail',
-      note: pass
-        ? undefined
-        : `drift dx=${fmt(dx)} dy=${fmt(dy)} dw=${fmt(dwErr)} dh=${fmt(dhErr)}`,
+      status: notes.length ? 'fail' : 'pass',
+      note: notes.join(', ') || undefined,
     })
   }
   return findings

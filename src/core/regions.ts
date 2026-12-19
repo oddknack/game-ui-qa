@@ -10,6 +10,7 @@ import type {
   PseudoKind,
   Size,
 } from '../core/types.js'
+import { analyzeDetail } from './details.js'
 import { pixelDifference } from './difference.js'
 const round = (n: number) => Math.round(n * 100) / 100
 const angles = Array.from({ length: 120 }, (_, i) => [
@@ -424,7 +425,12 @@ export function analyzeComponents(
   return findings
 }
 export function resolvePlanSelectors(plan: Plan, actualSize: Size, dom?: DomSnapshot): Plan {
-  if (!dom) return plan
+  if (!plan || !Array.isArray(plan.checks)) throw Error('Invalid rules plan')
+  if (!dom) {
+    if (plan.checks.some((q) => (q.selector && !q.actual) || (q.innerSelector && !q.actualInner)))
+      throw Error('Selector rules require a DOM snapshot or explicit render boxes')
+    return plan
+  }
   return {
     ...plan,
     checks: plan.checks.map((q) => {
@@ -456,7 +462,9 @@ export function analyze(ref: Raster | null, actual: Raster, plan: Plan): Finding
     )
       throw Error('Check name must be 1-120 characters on one line')
     if (
-      !['circle', 'pixels', 'scale', 'concentric'].includes(q.kind) ||
+      !['circle', 'pixels', 'scale', 'concentric', 'contour', 'font-weight', 'highlight'].includes(
+        q.kind,
+      ) ||
       !Number.isFinite(q.limit) ||
       q.limit < 0 ||
       q.limit > 100
@@ -469,6 +477,10 @@ export function analyze(ref: Raster | null, actual: Raster, plan: Plan): Finding
       q.actual ||
       (q.box.map((n, i) => n * (i % 2 ? actual.height / base[1] : actual.width / base[0])) as Box)
     valid(actual, ab)
+    if (q.kind === 'contour' || q.kind === 'font-weight' || q.kind === 'highlight') {
+      if (!ref) throw Error(q.kind + ' requires a reference image')
+      return analyzeDetail(ref, actual, q, ab)
+    }
     let value: number,
       shape: Fit | undefined,
       innerShape: Fit | undefined,

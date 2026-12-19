@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.6.0) · 2026-12-19
+
+- Capture live suites with UTC clocks, seeded randomness, timed input and frame receipts. Account for scaled padding and subpixel separators during DOM audits.
+- Identify likely right-edge elements in viewport overflow reports, including inert layers.
+- Pin suite references by SHA-256, enforce exact dimensions and report changed-pixel percentages separately from color error.
+- Surface failure labels, movement hints and unscored screens in the mobile suite gallery. Support nested scan output paths.
+- Compare frame deltas with measured repeat-baseline ranges while preserving new failures and goal crossings.
+- Report contour bounds and center drift in reference crop coordinates.
+- Wait for pending scene assets after clicks and stop before saving screenshots when resources stall.
+- Suggest separate control offsets within disjoint regions and enforce optional per-axis overflow contracts.
+- Add offline suite triage with capture contracts, separate frame goals, missing-screen detection, named regressions and JSON repair queues.
+- Rank disjoint layout regions by contribution to the frame mean in reports and agent feedback.
+- Check reserved space between specified layout elements with `avoidOverlapWith`.
+- Record computed typography for selected DOM elements and enforce optional layout expectations independently of box drift.
+- Compare visible or alpha contours, apparent stroke width and highlight distribution in reference regions. Pass a plan via `scan --rules`, the viewer, a suite or a repair loop. Include diagnostics in reports and expose `{details}` to fixers.
+- Recognize compact nested rating rows during duplicate icon checks. Validate selector evidence and run reference-free rules alongside layout checks.
+- Flag unexpected paired margins in full-bleed screens with `--audit-bands` without requiring a reference.
+- Detect new straight edges on aligned images with `scan --seams`, per-screen suite settings and loop options.
+- Measure actual viewport and ancestor clipping with `capture --min-visible`. Avoid diagnosing full mixed grids or explicitly placed rows as orphaned rows.
+- Allow repair loops to require a DOM audit and protected layout file alongside the raster check. Include failed selectors and edge locations in the repair brief.
+
 ## [0.5.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.5.0) · 2026-12-18
 
 - Add **`init-layout`** (`init-layout <ref> <dom.json> <out.layout.json> [--overlay out.png]`) and **`--layout <screen.layout.json>`** (in `scan` and `suite`) to generate and enforce design-space element coordinate contracts with visual pass/fail box overlays (`layout-overlay.png`).

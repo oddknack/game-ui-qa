@@ -1,128 +1,10 @@
-import type { AlignmentHint, Raster, Options, Report, Box } from '../core/types.js'
+import { findAlignmentHint } from './alignment.js'
+import { partition } from './contributions.js'
+import type { ScreenLayout, Raster, Options, Report, Box } from '../core/types.js'
 import { pixelDifference } from './difference.js'
+import { detectSeams } from './seams.js'
 export const STRICT = { exactSize: true, limits: { mean: 0, peak: 0, aspect: 0 } } as const
 
-function findAlignmentHint(
-  a: Raster,
-  b: Raster,
-  rx0: number,
-  ry0: number,
-  rw: number,
-  rh: number,
-  ignored: Uint8Array | null,
-  maxShift: number,
-  baselineMean: number,
-): AlignmentHint | undefined {
-  const W = a.width,
-    H = a.height
-  const sx = b.width / W,
-    sy = b.height / H
-  const stride = Math.max(1, Math.floor(Math.sqrt((rw * rh) / 3600)))
-  const samples: number[] = []
-  for (let y = ry0; y < ry0 + rh; y += stride) {
-    for (let x = rx0; x < rx0 + rw; x += stride) {
-      const idx = y * W + x
-      if (ignored && ignored[idx] === 1) continue
-      samples.push(x, y)
-    }
-  }
-  if (samples.length < 20) return undefined
-  const evalOffset = (dx: number, dy: number, useAll: boolean) => {
-    let sum = 0,
-      count = 0
-    if (useAll) {
-      for (let y = ry0; y < ry0 + rh; y++) {
-        const by = Math.floor(((y + dy + 0.5) * b.height) / H)
-        if (by < 0 || by >= b.height) continue
-        for (let x = rx0; x < rx0 + rw; x++) {
-          const idx = y * W + x
-          if (ignored && ignored[idx] === 1) continue
-          const bx = Math.floor(((x + dx + 0.5) * b.width) / W)
-          if (bx < 0 || bx >= b.width) continue
-          sum += pixelDifference(a.data, 4 * idx, b.data, 4 * (by * b.width + bx))
-          count++
-        }
-      }
-    } else {
-      for (let s = 0; s < samples.length; s += 2) {
-        const x = samples[s],
-          y = samples[s + 1]
-        const bx = Math.floor(((x + dx + 0.5) * b.width) / W)
-        const by = Math.floor(((y + dy + 0.5) * b.height) / H)
-        if (bx < 0 || bx >= b.width || by < 0 || by >= b.height) continue
-        sum += pixelDifference(a.data, 4 * (y * W + x), b.data, 4 * (by * b.width + bx))
-        count++
-      }
-    }
-    if (count < (useAll ? 100 : 10)) return Infinity
-    return sum / (count * 2.55)
-  }
-  let bestDx = 0,
-    bestDy = 0,
-    bestScore = evalOffset(0, 0, false)
-  const coarseStep = maxShift >= 12 ? 4 : 2
-  for (let dy = -maxShift; dy <= maxShift; dy += coarseStep) {
-    for (let dx = -maxShift; dx <= maxShift; dx += coarseStep) {
-      const s = evalOffset(dx, dy, false)
-      if (s < bestScore) {
-        bestScore = s
-        bestDx = dx
-        bestDy = dy
-      }
-    }
-  }
-  const cDx = bestDx,
-    cDy = bestDy
-  const fineRadius = Math.max(coarseStep, stride)
-  const fineStep = Math.max(1, Math.floor(stride / 2))
-  for (
-    let dy = Math.max(-maxShift, cDy - fineRadius);
-    dy <= Math.min(maxShift, cDy + fineRadius);
-    dy++
-  ) {
-    for (
-      let dx = Math.max(-maxShift, cDx - fineRadius);
-      dx <= Math.min(maxShift, cDx + fineRadius);
-      dx++
-    ) {
-      let sum = 0,
-        count = 0
-      for (let y = ry0; y < ry0 + rh; y += fineStep) {
-        const by = Math.floor(((y + dy + 0.5) * b.height) / H)
-        if (by < 0 || by >= b.height) continue
-        for (let x = rx0; x < rx0 + rw; x += fineStep) {
-          const idx = y * W + x
-          if (ignored && ignored[idx] === 1) continue
-          const bx = Math.floor(((x + dx + 0.5) * b.width) / W)
-          if (bx < 0 || bx >= b.width) continue
-          sum += pixelDifference(a.data, 4 * idx, b.data, 4 * (by * b.width + bx))
-          count++
-        }
-      }
-      const s = count >= 10 ? sum / (count * 2.55) : Infinity
-      if (s < bestScore) {
-        bestScore = s
-        bestDx = dx
-        bestDy = dy
-      }
-    }
-  }
-  if (bestDx === 0 && bestDy === 0) return undefined
-  const exactAligned = evalOffset(bestDx, bestDy, true)
-  const improvement = baselineMean - exactAligned
-  if (!Number.isFinite(exactAligned) || improvement < 0.5) return undefined
-  const round = (n: number) => +n.toPrecision(4)
-  const shiftDx = -bestDx
-  const shiftDy = -bestDy
-  return {
-    dx: shiftDx === 0 ? 0 : shiftDx,
-    dy: shiftDy === 0 ? 0 : shiftDy,
-    actualDx: Math.round(shiftDx * sx) || 0,
-    actualDy: Math.round(shiftDy * sy) || 0,
-    alignedMean: round(exactAligned),
-    improvement: round(improvement),
-  }
-}
 function validBox(w: number, h: number, b: Box, label: string) {
   if (
     !Array.isArray(b) ||
@@ -142,18 +24,28 @@ export function scan(
   b: Raster,
   options: Options = {},
   paint?: Uint8ClampedArray,
+  layout?: ScreenLayout,
 ): Report {
   if (options.exactSize !== undefined && typeof options.exactSize !== 'boolean')
     throw Error('exactSize must be boolean')
   for (const key of Object.keys(options))
     if (
-      !['limits', 'exactSize', 'tile', 'rules', 'roi', 'ignore', 'shift', 'alignSearch'].includes(
-        key,
-      )
+      ![
+        'limits',
+        'exactSize',
+        'tile',
+        'rules',
+        'roi',
+        'ignore',
+        'shift',
+        'alignSearch',
+        'seams',
+      ].includes(key)
     )
       throw Error('Unknown scan option: ' + key)
   for (const key of Object.keys(options.limits ?? {}))
-    if (!['mean', 'peak', 'aspect'].includes(key)) throw Error('Unknown limit: ' + key)
+    if (!['mean', 'peak', 'aspect', 'changedPct'].includes(key))
+      throw Error('Unknown limit: ' + key)
   const W = a.width,
     H = a.height
   if (options.roi !== undefined) validBox(W, H, options.roi, 'roi')
@@ -178,6 +70,11 @@ export function scan(
     throw Error('Invalid tile size')
   for (const key of ['mean', 'peak', 'aspect'] as const)
     if (!Number.isFinite(limits[key]) || limits[key] < 0) throw Error('Invalid error limit')
+  if (
+    limits.changedPct !== undefined &&
+    (!Number.isFinite(limits.changedPct) || limits.changedPct < 0 || limits.changedPct > 100)
+  )
+    throw Error('Invalid changedPct limit')
   const ignored = options.ignore?.length ? new Uint8Array(W * H) : null
   if (ignored && options.ignore) {
     for (const [ix, iy, iw, ih] of options.ignore) {
@@ -188,6 +85,7 @@ export function scan(
       for (let y = y1; y < y2; y++) ignored.fill(1, y * W + x1, y * W + x2)
     }
   }
+  const attribution = layout ? partition(layout, [W, H]) : undefined
   const cols = Math.ceil(rw / tile),
     rows = Math.ceil(rh / tile)
   const parts = Array.from({ length: cols * rows }, (_, i) => {
@@ -247,6 +145,7 @@ export function scan(
       active++
       if (d > 0) changed++
       sum += d
+      attribution?.add(idx, d)
       const part = parts[Math.floor((y - ry0) / tile) * cols + Math.floor((x - rx0) / tile)]
       part.total += d
       part.count++
@@ -276,7 +175,14 @@ export function scan(
       actual: r.box.map((n, i) => Math.round(n * (i % 2 ? b.height / H : b.width / W))) as Box,
     }))
   const dimensionsMatch = W === b.width && H === b.height
+  const seams =
+    options.seams === undefined
+      ? undefined
+      : detectSeams(a, b, [rx0, ry0, rw, rh], ignored, options.seams)
+  const changedPct = (100 * changed) / active
   const pass =
+    changedPct <= (limits.changedPct ?? 100) &&
+    !seams?.count &&
     (!options.exactSize || dimensionsMatch) &&
     mean <= limits.mean &&
     peak <= limits.peak &&
@@ -290,12 +196,19 @@ export function scan(
     mean: round(mean),
     peak: round(peak),
     aspect: round(aspect),
+    changedPct,
     changed,
     tile,
     hotCount: hot.length,
     limits,
     regions,
   }
+  if (attribution) {
+    report.contributions = attribution.result(active, sum)
+    if (alignSearch && !shift && !masked)
+      attribution.locate(a, b, report.contributions, alignSearch)
+  }
+  if (seams) report.seams = seams
   if (options.roi) report.roi = options.roi
   if (options.ignore?.length) report.ignore = options.ignore
   if (shift > 0) report.shift = shift
