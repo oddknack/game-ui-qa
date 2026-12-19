@@ -361,7 +361,13 @@ export async function captureWithBrowser(
           ? selectors
           : Array.from(document.querySelectorAll('[id]')).map((el) => '#' + el.id)
         for (const sel of queryList) {
-          const el = document.querySelector(sel)
+          // Stacked scenes may share layer names. A hidden match from the
+          // previous scene must not shadow the current painted layer.
+          const candidates = Array.from(document.querySelectorAll(sel))
+          const el =
+            candidates.find((c) => c.closest(':modal') && isPainted(c)) ??
+            candidates.find(isPainted) ??
+            candidates[0]
           if (!el) continue
           const r = el.getBoundingClientRect()
           const cs = getComputedStyle(el)

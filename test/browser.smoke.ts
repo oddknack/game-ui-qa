@@ -94,11 +94,11 @@ test('capture supports localStorage, DOM audit, pseudo-element boxes and multi-v
       <div style="height:40px;overflow:hidden;position:relative">
         <div id="gone" style="position:absolute;top:50px;width:20px;height:20px"></div>
         <div id="half" style="position:absolute;top:30px;width:20px;height:20px"></div>
-        <div id="inactive" hidden></div>
+        <div id="inactive" hidden class="shared"></div>
       </div>
       <div id="host">
         <button id="tiny">x</button>
-        <button id="ok">OK</button>
+        <button class="shared" id="ok">OK</button>
         <span id="clip">Very long overflowing localized string</span>
         <b id="val"></b>
       </div>
@@ -119,7 +119,17 @@ test('capture supports localStorage, DOM audit, pseudo-element boxes and multi-v
     localStorage: { lang: 'zh' },
     waitMs: 20,
     domOut,
-    selectors: ['#host', '#ok', '#val', '#gone', '#half', 'div#half', '#inactive', '#missing'],
+    selectors: [
+      '#host',
+      '#ok',
+      '#val',
+      '#gone',
+      '#half',
+      'div#half',
+      '#inactive',
+      '#missing',
+      '.shared',
+    ],
     minVisible: 0.95,
   })
   assert.ok(snap)
@@ -127,6 +137,7 @@ test('capture supports localStorage, DOM audit, pseudo-element boxes and multi-v
   assert.equal(snap.elements['#gone'].visible, false)
   assert.equal(snap.elements['#half'].intersectionRatio, 0.5)
   assert.equal(snap.elements['#ok'].intersectionRatio, 1)
+  assert.deepEqual(snap.elements['.shared'].box, snap.elements['#ok'].box)
   assert.deepEqual(snap.elements['#ok'].typography, {
     fontSize: '14px',
     fontFamily: 'sans-serif',
@@ -535,4 +546,31 @@ test('capture waits for CSS backgrounds requested after a click and rejects stal
     /Visual resources still loading/,
   )
   await assert.rejects(fs.access(failed), /ENOENT/)
+})
+
+test('a visible modal owns a shared layer selector even over a painted page', async (t) => {
+  const dir = await fs.mkdtemp(path.join(tmpdir(), 'modal-layer-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const server = createServer((_req, res) => {
+    res.setHeader('Content-Type', 'text/html')
+    res.end(
+      '<p class="layer">Home</p><dialog><b id="top" class="layer">Modal</b></dialog><script>document.querySelector("dialog").showModal()</script>',
+    )
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    server.close()
+  })
+  const addr = server.address()
+  assert.ok(addr && typeof addr !== 'string')
+  const snap = await capture(
+    'http://127.0.0.1:' + addr.port,
+    320,
+    480,
+    path.join(dir, 'view.png'),
+    'dialog[open]',
+    { domOut: path.join(dir, 'dom.json'), selectors: ['#top', '.layer'] },
+  )
+  assert.ok(snap?.elements['#top']?.visible)
+  assert.deepEqual(snap.elements['.layer']?.box, snap.elements['#top'].box)
 })

@@ -45,8 +45,8 @@ export function validateLayoutSchema(raw: unknown): ScreenLayout {
       !Array.isArray(item.box) ||
       item.box.length !== 4 ||
       !item.box.every((v) => Number.isFinite(v)) ||
-      Number(item.box[2]) < 1 ||
-      Number(item.box[3]) < 1
+      Number(item.box[2]) <= 0 ||
+      Number(item.box[3]) <= 0
     )
       throw Error('Invalid box for layout element ' + item.id)
     if (

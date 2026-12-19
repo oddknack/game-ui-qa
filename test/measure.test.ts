@@ -713,3 +713,14 @@ test('pixel incidence uses active pixels and distinguishes low amplitude changes
   assert.throws(() => scan(a, b, { limits: { changedPct: 101 } }), /changedPct/)
   assert.ok(report.mean < 1)
 })
+
+test('layout accepts positive subpixel separators and rejects empty rectangles', () => {
+  const rule = (height: number) =>
+    validateLayoutSchema({
+      id: 'scaled',
+      designSize: [375, 667],
+      elements: [{ id: 'rule', selector: '.rule', box: [0, 10, 330, height] }],
+    })
+  assert.equal(rule(0.96).elements[0]?.box[3], 0.96)
+  for (const height of [0, -1]) assert.throws(() => rule(height), /Invalid box/)
+})
