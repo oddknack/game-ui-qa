@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rank disjoint layout regions by contribution to the frame mean in reports and agent feedback.
+
 - Check reserved space between specified layout elements with `avoidOverlapWith`.
 
 - Record computed typography for selected DOM elements and enforce optional layout expectations independently of box drift.

@@ -1,4 +1,5 @@
-import type { AlignmentHint, Raster, Options, Report, Box } from '../core/types.js'
+import { partition } from './contributions.js'
+import type { ScreenLayout, AlignmentHint, Raster, Options, Report, Box } from '../core/types.js'
 import { pixelDifference } from './difference.js'
 import { detectSeams } from './seams.js'
 export const STRICT = { exactSize: true, limits: { mean: 0, peak: 0, aspect: 0 } } as const
@@ -143,6 +144,7 @@ export function scan(
   b: Raster,
   options: Options = {},
   paint?: Uint8ClampedArray,
+  layout?: ScreenLayout,
 ): Report {
   if (options.exactSize !== undefined && typeof options.exactSize !== 'boolean')
     throw Error('exactSize must be boolean')
@@ -197,6 +199,7 @@ export function scan(
       for (let y = y1; y < y2; y++) ignored.fill(1, y * W + x1, y * W + x2)
     }
   }
+  const attribution = layout ? partition(layout, [W, H]) : undefined
   const cols = Math.ceil(rw / tile),
     rows = Math.ceil(rh / tile)
   const parts = Array.from({ length: cols * rows }, (_, i) => {
@@ -256,6 +259,7 @@ export function scan(
       active++
       if (d > 0) changed++
       sum += d
+      attribution?.add(idx, d)
       const part = parts[Math.floor((y - ry0) / tile) * cols + Math.floor((x - rx0) / tile)]
       part.total += d
       part.count++
@@ -310,6 +314,7 @@ export function scan(
     limits,
     regions,
   }
+  if (attribution) report.contributions = attribution.result(active, sum)
   if (seams) report.seams = seams
   if (options.roi) report.roi = options.roi
   if (options.ignore?.length) report.ignore = options.ignore

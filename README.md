@@ -76,6 +76,10 @@ To protect a button from a tutorial overlay, use [reserved space](docs/reference
 
 Open `details.png` to locate missing signal in cyan and extra signal in red. Inspect `report.json` for edge mismatch, estimated stroke widths and the center and energy of highlights. Compare the same text, size and state. Low reference signal requires review. Each rule can block a pass even when the mean error is small. See [measurement details](docs/reference.md#reference-detail-rules).
 
+## Find the most costly differences
+
+Supply a layout. In `report.json`, `contributions` ranks regions by percentage points of the frame mean. A small icon with a high local error can contribute less than a shifted panel. Start with `feedback.md` and inspect the overlay. Uncovered pixels appear under a null ID. The [reference](docs/reference.md) explains overlapping boxes.
+
 ## Connect an agent
 
 ```sh

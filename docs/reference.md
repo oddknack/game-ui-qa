@@ -29,6 +29,12 @@ All limits are percentages. Equality with a limit passes. `roi` restricts scorin
 
 The render is sampled at reference pixel centers by nearest neighbor, with independent x and y scales. Each RGB channel is composited on black and white, taking the larger absolute difference for that channel. Fully transparent hidden colors are ignored. Mean is the average visible channel difference divided by 255. Peak is the largest tile mean. Aspect error is the larger width-to-height ratio divided by the smaller one, minus one. The report contains up to 12 highest-error boxes and the total number of threshold violations. This metric is sensitive to small shifts, anti-aliasing and compression. It does not align features automatically or measure usability.
 
+## Layout contributions
+
+A scan with a layout reports `contributions`, sorted by descending `framePoints`. Coordinates use the reference plane. Each sampled pixel center belongs to the smallest covering design box, with the later declaration winning equal areas. Uncovered samples share one entry with null `id` and `selector`. Empty entries are omitted. These labels describe positions. They cannot identify the source layer.
+
+`pixels` counts active samples and `mean` is the local percentage error. `framePoints` equals the local mean times the fraction of active pixels in the region. Entries sum to the scan mean before rounding. `sharePct` is the fraction of total error expressed as a percentage, or zero for a perfect match. The partition follows the scan's sampling and exclusions. It leaves scores, thresholds and exit codes unchanged.
+
 ## Detail checks
 
 - `scan --seams 70,3` corresponds to `"seams": {"minLength": 70, "contrast": 3}` in scan options, loop options or a suite screen with a reference. Both images must have equal dimensions. At each horizontal or vertical boundary subtract the reference's adjacent-pixel difference from the render's using the same alpha-aware metric. A consecutive run meeting the contrast threshold (greater than zero, at most 255) and minimum length (integer at least 2) fails independently of mean and peak. Both neighbors must be inside the ROI and unmasked. The check uses original coordinates even with shift tolerance. The report counts all runs and lists up to twelve longest two-pixel-wide boundary strips. A one-pixel line can produce two boundaries.

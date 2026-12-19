@@ -177,7 +177,16 @@ export interface Options {
   shift?: number
   alignSearch?: number
 }
+export interface Contribution {
+  id: string | null
+  selector: string | null
+  pixels: number
+  mean: number
+  framePoints: number
+  sharePct: number
+}
 export interface Report {
+  contributions?: Contribution[]
   seams?: SeamReport
   audit?: DomSnapshot['audit']
   status: 'pass' | 'fail'

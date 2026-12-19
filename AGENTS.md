@@ -112,6 +112,8 @@ Run `pnpm qa loop ../job.json` from the tool root. For another model replace the
 3. Make one coherent change per attempt. Keep the reference, thresholds, checks, tests and capture path fixed. Never use a full-screen reference as the runtime UI. Never conceal a mismatch by changing the test data.
 4. Let the runner capture again. Read summary.json and the last round. Exit 1 remains unresolved even if earlier attempts improved. Exit 2 is an execution fault. Diagnose it before asking a model to change the layout.
 
+When a layout is present, rank repairs by contributions[].framePoints. Inspect null-ID regions for missing coverage. Confirm each cause visually before editing. Never mask a high contributor to lower the score.
+
 ## 5. Close out
 
 Repeat for each viewport, locale and saved state required by the host project. Report observed metrics, remaining differences, functional tests, evidence locations and untested devices. Distinguish browser emulation from hardware. A pass applies to the configured thresholds. Claim exact visible fidelity only after a strict same-size comparison. Do not commit, publish or deploy a target app unless separately authorized.

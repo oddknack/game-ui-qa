@@ -56,6 +56,15 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
     for (const issue of r.audit.issues.slice(0, 12))
       lines.push(`- ${issue.kind} at ${issue.selector}: ${issue.detail}`)
   }
+  if (r.contributions?.length && r.mean > 0) {
+    lines.push('Largest contributions to the frame mean (disjoint reference regions):')
+    for (const row of r.contributions.filter((x) => x.framePoints > 0).slice(0, 6)) {
+      const name = row.selector ?? 'Outside layout boxes'
+      lines.push(
+        `- ${name}: ${row.framePoints.toFixed(3)} percentage points (${row.sharePct.toFixed(1)}% of error, local mean ${row.mean.toFixed(2)}%).`,
+      )
+    }
+  }
   if (r.seams) {
     const { minLength, contrast, count, findings } = r.seams
     lines.push(
@@ -208,7 +217,7 @@ export async function inspect(
     ? { ...options, ignore: [...(options.ignore ?? []), ...domIgnores] }
     : options
   const data = new Uint8ClampedArray(a.width * a.height * 4)
-  const r = scan(a, b, scanOptions, data)
+  const r = scan(a, b, scanOptions, data, layout)
   if (requireAudit && dom) {
     r.audit = dom.audit
     if (dom.audit.status === 'fail') r.status = 'fail'
