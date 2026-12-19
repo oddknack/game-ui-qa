@@ -1,3 +1,5 @@
+import { deadline, pauseAnimations, setFrameClock } from './frame.js'
+import type { Frame } from '../core/types.js'
 import { chromium, type Browser, type Page, type Request } from 'playwright'
 import fs from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -13,6 +15,7 @@ import { detectBands } from '../core/bands.js'
 import { decodeBuffer } from './images.js'
 
 export interface CaptureOptions {
+  frame?: Frame
   dpr?: number
   waitMs?: number
   timeoutMs?: number
@@ -126,7 +129,7 @@ export function validateViewport(width: number, height: number, dpr: number) {
 
 // CSS images requested by a scene transition are not part of document.images.
 // Track visual resources only. Polling APIs and analytics must not delay capture.
-function visualAssets(page: Page) {
+function visualAssets(page: Page, frozen = false) {
   const pending = new Set<Request>()
   page.on('request', (req) => {
     if (['image', 'font', 'stylesheet'].includes(req.resourceType())) pending.add(req)
@@ -143,12 +146,16 @@ function visualAssets(page: Page) {
       if (pending.size)
         throw Error('Visual resources still loading at capture deadline: ' + pending.size)
       // Flush style changes that can start further background requests.
-      await page.evaluate(
-        () =>
-          new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-          ),
-      )
+      if (frozen) {
+        await page.evaluate(() => document.documentElement.getBoundingClientRect().width)
+        await page.waitForTimeout(35)
+      } else
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            ),
+        )
     } while (pending.size)
   }
 }
@@ -184,6 +191,7 @@ export async function captureWithBrowser(
 
   const context = await browser.newContext({
     viewport: { width, height },
+    ...(options.frame ? { timezoneId: 'UTC' } : {}),
     deviceScaleFactor: dpr,
     reducedMotion: 'reduce',
     serviceWorkers: 'block',
@@ -192,7 +200,9 @@ export async function captureWithBrowser(
   const brokenAssets: { url: string; detail: string }[] = []
   try {
     const page = await context.newPage()
-    const waitForAssets = visualAssets(page)
+    const { frame } = options
+    if (frame !== undefined) await setFrameClock(page, frame)
+    const waitForAssets = visualAssets(page, !!frame)
     page.setDefaultTimeout(timeoutMs)
     page.on('pageerror', (err) => {
       if (runtimeErrors.length < 50) runtimeErrors.push('pageerror: ' + err.message)
@@ -230,10 +240,21 @@ export async function captureWithBrowser(
       const response = await page.goto(url.href, { waitUntil: 'load', timeout: timeoutMs })
       if (!response?.ok() || new URL(page.url()).origin !== url.origin)
         throw Error('Preview failed or redirected to a different origin')
+      if (frame?.boot)
+        await page.locator(frame.boot).first().waitFor({ state: 'attached', timeout: timeoutMs })
       for (const clickSel of options.clicks ?? []) {
+        if (frame?.stepMs) await deadline(page.clock.runFor(frame.stepMs), timeoutMs)
         const loc = page.locator(clickSel).first()
         await loc.waitFor({ state: 'visible', timeout: timeoutMs })
         await loc.click({ timeout: timeoutMs })
+      }
+      if (frame) {
+        // Remove hover left by input steps before comparing a neutral frame.
+        if (options.clicks?.length) await page.mouse.move(0, 0)
+        if (waitMs) await page.waitForTimeout(waitMs)
+        await waitForAssets(timeoutMs)
+        if (frame.advanceMs) await deadline(page.clock.runFor(frame.advanceMs), timeoutMs)
+        await pauseAnimations(page, frame.advanceMs)
       }
       if (selector)
         await page.locator(selector).first().waitFor({ state: 'visible', timeout: timeoutMs })
@@ -252,31 +273,38 @@ export async function captureWithBrowser(
       }
       throw Error(extras.length ? base + '\n' + extras.join('\n') : base)
     }
-    if (waitMs > 0) await page.waitForTimeout(waitMs)
+    if (!frame && waitMs > 0) await page.waitForTimeout(waitMs)
     await waitForAssets(timeoutMs)
-    await page.evaluate(async (imgBudgetMs: number) => {
-      const imgs = Array.from(document.querySelectorAll('img')).filter((img) => {
-        const r = img.getBoundingClientRect()
-        return r.width > 0.5 && r.height > 0.5
-      })
-      await Promise.race([
-        Promise.all([
-          document.fonts.ready,
-          ...imgs.map((img) =>
-            img.complete
-              ? img.decode?.().catch(() => {})
-              : new Promise<void>((resolve) => {
-                  img.addEventListener('load', () => resolve(), { once: true })
-                  img.addEventListener('error', () => resolve(), { once: true })
-                }),
+    await deadline(
+      page.evaluate(async (imgBudgetMs: number) => {
+        const imgs = Array.from(document.querySelectorAll('img')).filter((img) => {
+          const r = img.getBoundingClientRect()
+          return r.width > 0.5 && r.height > 0.5
+        })
+        await Promise.race([
+          Promise.all([
+            document.fonts.ready,
+            ...imgs.map((img) =>
+              img.complete
+                ? img.decode?.().catch(() => {})
+                : new Promise<void>((resolve) => {
+                    img.addEventListener('load', () => resolve(), { once: true })
+                    img.addEventListener('error', () => resolve(), { once: true })
+                  }),
+            ),
+          ]),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(Error('Timed out decoding visible assets')), imgBudgetMs),
           ),
-        ]),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(Error('Timed out decoding visible assets')), imgBudgetMs),
-        ),
-      ])
-    }, timeoutMs)
-    const png = await page.screenshot({ animations: 'disabled', caret: 'hide', fullPage: false })
+        ])
+      }, timeoutMs),
+      timeoutMs + 100,
+    )
+    const png = await page.screenshot({
+      animations: frame ? 'allow' : 'disabled',
+      caret: 'hide',
+      fullPage: false,
+    })
     await writeFile(file, png, { flag: options.overwrite ? 'w' : 'wx' })
 
     if (!options.domOut) return null
@@ -372,6 +400,40 @@ export async function captureWithBrowser(
           const r = el.getBoundingClientRect()
           const cs = getComputedStyle(el)
           const info: DomRectInfo = {
+            paint: Object.fromEntries(
+              [
+                'width',
+                'height',
+                'left',
+                'top',
+                'transform',
+                'translate',
+                'scale',
+                'opacity',
+                'contain',
+                'background-size',
+                'background-position',
+                'background-color',
+                'background-repeat',
+                'background-origin',
+                'background-clip',
+                'box-sizing',
+                'image-rendering',
+                'filter',
+                'backdrop-filter',
+                'object-fit',
+                'object-position',
+                'overflow',
+                'isolation',
+                'z-index',
+                'mix-blend-mode',
+                'will-change',
+                'border-radius',
+                'padding',
+                'margin',
+                'position',
+              ].map((key) => [key, cs.getPropertyValue(key)]),
+            ),
             typography: {
               fontFamily: cs.fontFamily,
               fontWeight: cs.fontWeight,
@@ -664,8 +726,11 @@ export async function captureWithBrowser(
             const tr = getTextUnionRect(el)
             if (tr) {
               const hasBgImg = Boolean(cs.backgroundImage && cs.backgroundImage.includes('url('))
-              const padL = Math.min(parseFloat(cs.paddingLeft) || 0, r.width * 0.25)
-              const padR = Math.min(parseFloat(cs.paddingRight) || 0, r.width * 0.25)
+              // Range and DOMRect use viewport pixels. Padding is pre-transform.
+              const scaleX =
+                el instanceof HTMLElement && el.offsetWidth ? r.width / el.offsetWidth : 1
+              const padL = Math.min((parseFloat(cs.paddingLeft) || 0) * scaleX, r.width * 0.25)
+              const padR = Math.min((parseFloat(cs.paddingRight) || 0) * scaleX, r.width * 0.25)
               const insetL = hasBgImg ? Math.max(padL, 3) : padL
               const insetR = hasBgImg ? Math.max(padR, 3) : padR
               const bleedL = r.left + insetL - tr.left
@@ -878,7 +943,7 @@ export async function captureWithBrowser(
           '* { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; -webkit-text-stroke-color: transparent !important; }',
       })
       const backdropPng = await page.screenshot({
-        animations: 'disabled',
+        animations: frame ? 'allow' : 'disabled',
         caret: 'hide',
         fullPage: false,
       })

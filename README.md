@@ -136,3 +136,31 @@ Set `exactSize: true` on a suite or screen to reject different pixel dimensions 
 Set `limits.changedPct` from 0 to 100 to enforce an independent changed-pixel budget in scans, suites or loops. For example, `{"exactSize":true,"limits":{"mean":1,"changedPct":1}}` requires both measures at or below 1%. Layout checks include painted decorative layers with `aria-hidden`. Interaction audits still skip inert elements.
 
 On horizontal document overflow, inspect the right-edge candidates in the DOM issue. Inert layers can expand the document even when a screenshot matches. These are diagnostic hints, not proof of causality.
+
+### Reproducible game frames
+
+Add a `frame` object to a suite screen for timers, replay and other live state.
+
+```json
+{
+  "id": "round",
+  "url": "http://127.0.0.1:4173/play",
+  "viewport": [390, 845],
+  "frame": {
+    "epochMs": 1780000000000,
+    "seed": 42,
+    "stepMs": 48,
+    "advanceMs": 736,
+    "boot": "#start"
+  },
+  "clicks": ["#start"],
+  "ready": "#board",
+  "reference": "approved/round.png",
+  "exactSize": true,
+  "limits": { "changedPct": 1, "mean": 1 }
+}
+```
+
+The UTC page clock starts paused. Optional boot must attach without waiting for a timer. The runner advances stepMs (default 0) before each click, clears hover, settles assets in real time, then advances advanceMs. Both intervals accept 0–30000 ms. CSS and Web Animations are paused at advanceMs. The final selector must be visible at that point. Summary items record frame settings. DOM snapshots include computed paint properties for diagnosis.
+
+Use the same unsigned 32-bit Math.random seed, save, timezone, viewport, browser and fonts on both sides. Network responses, workers, video and GPU timing can still vary. Repeat the capture before trusting a new baseline. A passing frame says nothing about untested timestamps or input latency.

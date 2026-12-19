@@ -574,3 +574,43 @@ test('a visible modal owns a shared layer selector even over a painted page', as
   assert.ok(snap?.elements['#top']?.visible)
   assert.deepEqual(snap.elements['.layer']?.box, snap.elements['#top'].box)
 })
+
+test('a frame pins time, seeded randomness, CSS, input and scaled badge measurements', async (t) => {
+  const dir = await fs.mkdtemp(path.join(tmpdir(), 'pinned-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const server = createServer((_req, res) => {
+    res.setHeader('Content-Type', 'text/html')
+    res.end(`<style>@keyframes slide{to{left:120px}} #pill{display:inline-block;position:relative;left:0;animation:slide 1s linear infinite;padding:6px 24px;border:2px solid;transform:scale(.5);font:24px sans-serif}</style>
+ <button style="width:84px;height:52px" onclick="document.body.dataset.clicked='yes'">Start</button>
+ <div id="pill">Daily seed</div><output></output>
+ <script>const n=Math.random();setInterval(()=>document.querySelector('output').textContent=Date.now()+' '+n,16)</script>`)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    server.close()
+  })
+  const addr = server.address()
+  assert.ok(addr && typeof addr !== 'string')
+  const run = async (seed: number, advanceMs: number, index: number) => {
+    const file = path.join(dir, index + '.png')
+    const snap = await capture(
+      'http://127.0.0.1:' + addr.port,
+      390,
+      640,
+      file,
+      'body[data-clicked]',
+      {
+        frame: { epochMs: 1750000000000, seed, advanceMs, stepMs: 32, boot: '#pill' },
+        clicks: ['button'],
+        domOut: file + '.json',
+        selectors: ['#pill'],
+      },
+    )
+    assert.ok(snap && !snap.audit.issues.some((i) => i.kind === 'text-bleed'))
+    return fs.readFile(file)
+  }
+  const reference = await run(42, 240, 0)
+  assert.deepEqual(await run(42, 240, 1), reference)
+  assert.notDeepEqual(await run(43, 240, 2), reference)
+  assert.notDeepEqual(await run(42, 480, 3), reference)
+})

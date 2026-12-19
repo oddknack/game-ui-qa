@@ -135,3 +135,27 @@ pnpm demo
 在单图、套件和修复循环中，可用 `limits.changedPct` 设置 0 到 100 的独立差异像素门槛。例如 `{"exactSize":true,"limits":{"mean":1,"changedPct":1}}` 要求两项都不超过 1%。布局检查会测量标记了 `aria-hidden` 但实际绘制的装饰层，交互审计仍跳过 inert 元素。
 
 页面横向溢出时，DOM 报告会提示右边缘与文档宽度吻合的元素。即使截图完全一致，非交互的底层也可能撑宽页面。候选元素仅供定位，需复测确认。
+
+### 动态页面定帧
+
+给 suite 中需要定帧的页面增加以下配置。完整示例见英文说明。
+
+```json
+{
+  "frame": {
+    "epochMs": 1780000000000,
+    "seed": 42,
+    "stepMs": 48,
+    "advanceMs": 736,
+    "boot": "#start"
+  },
+  "clicks": ["#start"],
+  "ready": "#board",
+  "exactSize": true,
+  "limits": { "changedPct": 1, "mean": 1 }
+}
+```
+
+页面以暂停的 UTC 时钟启动。可选的 boot 元素需要在没有定时器推进时就能挂载。每次点击前推进 stepMs（默认 0）。移开鼠标并按实际时间等待素材，再推进 advanceMs。两项均允许 0 到 30000 毫秒。CSS 和 Web Animations 停在 advanceMs，最终 ready 元素此时必须可见。摘要保留定帧参数，DOM 快照包含绘制样式。
+
+对照与实测应使用同一份存档、32 位无符号 Math.random 种子、视口、字体和浏览器。网络、工作线程、视频和 GPU 仍可能产生波动。冻结参考前请复测。同帧通过仅覆盖所测时刻，需另测动画流畅度与交互。

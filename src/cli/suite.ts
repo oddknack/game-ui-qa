@@ -1,3 +1,4 @@
+import { validateFrame } from './frame.js'
 import { createHash } from 'node:crypto'
 import { chromium } from 'playwright'
 import fs from 'node:fs/promises'
@@ -83,6 +84,7 @@ function validateManifest(manifest: SuiteManifest) {
     if (typeof s.id !== 'string' || !SAFE_ID.test(s.id) || s.id === '.' || s.id === '..')
       throw Error('Invalid screen id: ' + String(s.id))
     if (seen.has(s.id)) throw Error('Duplicate screen id: ' + s.id)
+    if (s.frame !== undefined) validateFrame(s.frame)
     seen.add(s.id)
     resolveScreenUrl(s.url, manifest.baseUrl)
     const dpr = s.dpr ?? manifest.dpr ?? 1
@@ -254,6 +256,7 @@ export async function runSuite(
               timeoutMs: screen.timeoutMs ?? manifest.timeoutMs,
               localStorage: normalizeStorage(screen.storage),
               clicks: screen.clicks,
+              frame: screen.frame,
               overwrite: options.overwrite ?? true,
               domOut: domFile,
               selectors,
@@ -267,6 +270,7 @@ export async function runSuite(
               singleRowSelectors: singleRowSelectors.length ? singleRowSelectors : undefined,
             },
           )
+          if (screen.frame) item.frame = screen.frame
           if (dom) {
             item.auditStatus = dom.audit.status
             item.auditIssues = dom.audit.issues.length

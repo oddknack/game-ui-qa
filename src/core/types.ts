@@ -218,6 +218,7 @@ export interface Report {
   alignmentHint?: AlignmentHint
 }
 export interface DomRectInfo {
+  paint?: Record<string, string>
   typography?: Typography
   selector: string
   box: Box
@@ -260,7 +261,16 @@ export interface DomSnapshot {
     issues: DomAuditIssue[]
   }
 }
+export interface Frame {
+  epochMs: number
+  seed: number
+  advanceMs: number
+  stepMs?: number
+  boot?: string
+}
+
 export interface SuiteScreen {
+  frame?: Frame
   referenceSha256?: string
   exactSize?: boolean
   seams?: SeamOptions
@@ -314,6 +324,7 @@ export interface SuiteManifest {
   screens: SuiteScreen[]
 }
 export interface SuiteItemResult {
+  frame?: Frame
   changedPct?: number
   contractId?: string
   coverage?: 'frame' | 'partial' | 'no-reference'

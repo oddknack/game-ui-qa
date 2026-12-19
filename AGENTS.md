@@ -127,3 +127,5 @@ Repeat for each viewport, locale and saved state required by the host project. R
 ## Maintaining this repository
 
 Use pnpm and strict TypeScript in src, scripts and test. Keep code, comments and CLI messages in English. Update both READMEs for interface changes. Use synthetic fixtures. Run `pnpm verify` and `pnpm demo`. See [Contributing](CONTRIBUTING.md) for release rules.
+
+For moving scenes, use per-screen frame settings as documented in README. Supply a deterministic fixture and separate design reference. Verify the frame receipt in summary.json and repeat each view. Keep clock, seed and interaction timing fixed throughout repairs. Compare neutral frames separately from hover and pressed states.
