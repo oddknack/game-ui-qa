@@ -65,7 +65,20 @@ export function validateLayoutSchema(raw: unknown): ScreenLayout {
     )
       throw Error('Invalid typography for layout element ' + item.id)
   }
-  return obj as unknown as ScreenLayout
+  const layout = obj as unknown as ScreenLayout
+  for (const spec of layout.elements) {
+    const ids = spec.avoidOverlapWith
+    if (ids === undefined) continue
+    if (
+      !Array.isArray(ids) ||
+      !ids.length ||
+      ids.length >= layout.elements.length ||
+      new Set(ids).size !== ids.length ||
+      ids.some((id) => id === spec.id || layout.elements.filter((e) => e.id === id).length !== 1)
+    )
+      throw Error('Invalid avoidOverlapWith for layout element ' + spec.id)
+  }
+  return layout
 }
 
 function inferRole(selector: string, box: Box, designSize: Size): LayoutElementSpec['role'] {
@@ -184,6 +197,20 @@ export function validateLayout(layout: ScreenLayout, dom: DomSnapshot): LayoutFi
     const dhErr = Math.round((actual[3] - spec.box[3]) * 10) / 10
     const maxError = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dwErr), Math.abs(dhErr))
     const notes: string[] = []
+    // Test actual simultaneous screen rectangles, independently of drift.
+    // Rounding to the captured precision makes touching edges unambiguous.
+    for (const id of spec.avoidOverlapWith ?? []) {
+      const other = layout.elements.find((e) => e.id === id)
+      if (!other) throw Error('Unknown overlap target ' + id)
+      const peer = dom.elements[other.selector]
+      if (!peer?.visible) continue // Its own required/optional rule handles absence.
+      const [x, y, w, h] = found.box
+      const [u, v, width, height] = peer.box
+      const overlapX = Math.round(10 * (Math.min(x + w, u + width) - Math.max(x, u))) / 10
+      const overlapY = Math.round(10 * (Math.min(y + h, v + height) - Math.max(y, v))) / 10
+      if (overlapX > 0 && overlapY > 0)
+        notes.push(`overlap with ${other.selector} by ${overlapX}x${overlapY} CSS px`)
+    }
     for (const key of typographyKeys) {
       const expected = spec.typography?.[key]
       const observed = found.typography?.[key]

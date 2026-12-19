@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check reserved space between specified layout elements with `avoidOverlapWith`.
+
 - Record computed typography for selected DOM elements and enforce optional layout expectations independently of box drift.
 
 - Compare visible or alpha contours, apparent stroke width and highlight distribution in reference regions. Pass a plan via `scan --rules`, the viewer, a suite or a repair loop. Include diagnostics in reports and expose `{details}` to fixers.

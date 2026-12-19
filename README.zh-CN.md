@@ -69,6 +69,8 @@ pnpm qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,3
 pnpm qa scan reference.png actual.png report-detail --rules examples/details.json
 ```
 
+在教学条的布局元素上写入 `"avoidOverlapWith": ["action"]` 可防止它与同一布局中 ID 为 `action` 的按钮重叠。[空间检查](docs/reference.md#reserved-space)
+
 网页可在布局元素上写入 `"typography": {"fontWeight": "700"}` 核对实际计算的 CSS，还能指定字体列表、字号、行高、字距和描边。[字体检查](docs/reference.md#computed-typography)
 
 打开 `details.png` 看差异位置。青色代表实装缺少的部分，红色代表实装多出的部分。打开 `report.json` 查看轮廓缺失与新增比例、估算笔画宽度、高光能量与中心。字重检查要求文案、字号和状态一致，无法从像素确定字体名称或 CSS 数值。高光检查只测亮度分布，避免把白字和发光特效框进金属边缘。参考信号不足会要求复核。任一区域未通过都会阻止整体验收，即使整图平均差已很低。[测量说明](docs/reference.md#reference-detail-rules)

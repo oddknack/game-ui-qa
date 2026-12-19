@@ -624,3 +624,50 @@ test('buildLayoutFromDom, validateLayout, and renderLayoutOverlay enforce design
   )
   assert.deepEqual([overlay.width, overlay.height], [baseImg.width, baseImg.height])
 })
+
+test('reserved space catches overlap within drift tolerance and permits touching edges', () => {
+  const plan = {
+    id: 'touch',
+    designSize: [400, 400],
+    tolerancePx: 6,
+    elements: [
+      { id: 'tip', selector: '#tip', box: [10, 10, 120, 60], avoidOverlapWith: ['action'] },
+      { id: 'action', selector: '#action', box: [110, 70, 90, 90] },
+    ],
+  }
+  const dom: DomSnapshot = {
+    url: 'http://localhost/',
+    viewport: [200, 200],
+    dpr: 2,
+    elements: {
+      '#tip': {
+        selector: '#tip',
+        box: [5, 5, 60, 30],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+      '#action': {
+        selector: '#action',
+        box: [55, 35, 45, 45],
+        visible: true,
+        overflowX: false,
+        overflowY: false,
+      },
+    },
+    audit: { status: 'pass', minTarget: 44, horizontalOverflow: false, issues: [] },
+  }
+  const layout = validateLayoutSchema(plan)
+  assert.ok(validateLayout(layout, dom).every((f) => f.status === 'pass'))
+  dom.elements['#tip'].box[1] += 2
+  const [tip, button] = validateLayout(layout, dom)
+  assert.equal(tip.status, 'fail')
+  assert.equal(button.status, 'pass')
+  assert.match(tip.note!, /overlap with #action by 10x2 CSS px/)
+  dom.elements['#action'].visible = false
+  assert.equal(validateLayout(layout, dom)[1].status, 'fail')
+  for (const invalid of [['missing'], ['tip'], [], ['action', 'action']]) {
+    plan.elements[0].avoidOverlapWith = invalid
+    assert.throws(() => validateLayoutSchema(plan), /avoidOverlapWith/)
+  }
+})

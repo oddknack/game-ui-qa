@@ -113,6 +113,7 @@ export const typographyKeys = [
 export type Typography = Record<(typeof typographyKeys)[number], string>
 export interface LayoutElementSpec {
   typography?: Partial<Typography>
+  avoidOverlapWith?: string[]
   id: string
   selector: string
   box: Box

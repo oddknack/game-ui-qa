@@ -49,6 +49,10 @@ See [examples/rules.json](../examples/rules.json) for the distorted calibration 
 
 A circle box must be at least 24 px on each axis. Place it close to the selected edge. The search varies the center within 10% of the starting radii and each radius within 16%. It samples 120 directions. Less than 65% supporting edge coverage yields review, which blocks a pass. Coverage measures supporting samples, not the probability of correctness. Multiple rings, occlusion, rotations and artistic perspective may require a different box or a different check.
 
+### Reserved space
+
+Add `"avoidOverlapWith": ["action"]` on a layout element to forbid intersection with the layout element whose **id** is `action`. Declare both selectors in the layout and capture both. List a pair once. Even a small intersection within the geometry tolerance fails. Shared edges are allowed. A hidden element follows its own required/optional setting. The check uses viewport bounding rectangles in CSS pixels. Use it for controls that need separate touch areas. It does not test painted silhouettes, stacking order, shadows or pseudo-elements.
+
 ### Computed typography
 
 Captures record `elements[selector].typography` for each selected element after the document fonts are ready. To require computed values, add e.g. `"typography": {"fontFamily": "Inter, sans-serif", "fontWeight": "700", "fontSize": "18px"}` to a layout element. Choose a selector for the actual text node's parent. Copy values from a trusted capture at the same viewport. Each provided string must match exactly, independently of geometry tolerance. Other supported fields are `lineHeight`, `letterSpacing` and `webkitTextStrokeWidth`. An old snapshot without requested evidence fails. The family stack describes CSS and cannot identify which fallback drew a particular glyph. Combine this with stroke measurements to test actual rendering.
