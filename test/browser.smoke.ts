@@ -203,7 +203,7 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
         <main id="panel"><button id="go">Play</button></main>
         <div style="display:grid;grid-template-columns:1fr 1fr">
           <button style="height:48px">A</button><button>B</button>
-          <button style="height:48px">C</button><span>Version</span>
+          <button style="height:48px">C</button><span id="decoration" aria-hidden="true">Version</span>
         </div>
       </body></html>`)
       return
@@ -234,6 +234,8 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
     domOut: path.join(dir, 'clean.dom.json'),
   })
   assert.ok(cleanSnap)
+  assert.equal(cleanSnap.elements['#decoration'].visible, true)
+  assert.equal(cleanSnap.elements['#ghostTiny'].visible, false)
   assert.equal(cleanSnap.audit.status, 'pass')
   assert.deepEqual(cleanSnap.audit.issues, [])
 
@@ -350,6 +352,17 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
     runSuite(manifestPath, suiteOut, { only: ['clean-match', 'unknown'] }),
     /Unknown screen/,
   )
+  updated.screens[0].referenceSha256 = '0'.repeat(64)
+  await fs.writeFile(manifestPath, JSON.stringify(updated))
+  const drift = await runSuite(manifestPath, path.join(dir, 'drift'), { only: ['clean-match'] })
+  assert.match(drift.items[0].error!, /Frozen reference/)
+  delete updated.screens[0].referenceSha256
+  updated.screens[0].exactSize = true
+  delete updated.screens[0].seams
+  updated.screens[0].viewport = [195, 300]
+  await fs.writeFile(manifestPath, JSON.stringify(updated))
+  const size = await runSuite(manifestPath, path.join(dir, 'size'), { only: ['clean-match'] })
+  assert.ok(size.items[0].failures?.includes('dimensions'))
   updated.screens[1].id = 'CLEAN-MATCH'
   await fs.writeFile(manifestPath, JSON.stringify(updated))
   await assert.rejects(runSuite(manifestPath, suiteOut), /Duplicate output/)

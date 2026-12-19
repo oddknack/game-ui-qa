@@ -44,7 +44,8 @@ export function scan(
     )
       throw Error('Unknown scan option: ' + key)
   for (const key of Object.keys(options.limits ?? {}))
-    if (!['mean', 'peak', 'aspect'].includes(key)) throw Error('Unknown limit: ' + key)
+    if (!['mean', 'peak', 'aspect', 'changedPct'].includes(key))
+      throw Error('Unknown limit: ' + key)
   const W = a.width,
     H = a.height
   if (options.roi !== undefined) validBox(W, H, options.roi, 'roi')
@@ -69,6 +70,11 @@ export function scan(
     throw Error('Invalid tile size')
   for (const key of ['mean', 'peak', 'aspect'] as const)
     if (!Number.isFinite(limits[key]) || limits[key] < 0) throw Error('Invalid error limit')
+  if (
+    limits.changedPct !== undefined &&
+    (!Number.isFinite(limits.changedPct) || limits.changedPct < 0 || limits.changedPct > 100)
+  )
+    throw Error('Invalid changedPct limit')
   const ignored = options.ignore?.length ? new Uint8Array(W * H) : null
   if (ignored && options.ignore) {
     for (const [ix, iy, iw, ih] of options.ignore) {
@@ -173,7 +179,9 @@ export function scan(
     options.seams === undefined
       ? undefined
       : detectSeams(a, b, [rx0, ry0, rw, rh], ignored, options.seams)
+  const changedPct = (100 * changed) / active
   const pass =
+    changedPct <= (limits.changedPct ?? 100) &&
     !seams?.count &&
     (!options.exactSize || dimensionsMatch) &&
     mean <= limits.mean &&
@@ -188,6 +196,7 @@ export function scan(
     mean: round(mean),
     peak: round(peak),
     aspect: round(aspect),
+    changedPct,
     changed,
     tile,
     hotCount: hot.length,

@@ -69,6 +69,7 @@ function score(r: Report) {
       .map((f) => 1 + f.maxError / Math.max(1, f.tolerance)),
     r.seams?.count ? 1 + r.seams.findings[0].length / r.seams.minLength : 0,
     r.exactSize && !r.dimensionsMatch ? 2 : 0,
+    r.limits.changedPct === undefined ? 0 : r.changedPct / Math.max(0.000001, r.limits.changedPct),
     ...(['mean', 'peak', 'aspect'] as const).map((k) => r[k] / Math.max(0.000001, r.limits[k])),
     ...(r.checks ?? []).map((c) =>
       c.status === 'review' ? 100 : c.value / Math.max(0.000001, c.limit),

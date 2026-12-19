@@ -74,6 +74,9 @@ function validateManifest(manifest: SuiteManifest) {
   if (!manifest || !Array.isArray(manifest.screens) || !manifest.screens.length)
     throw Error('Suite manifest must contain a non-empty screens array')
   if (manifest.screens.length > 100) throw Error('Suite manifest allows at most 100 screens')
+  for (const spec of [manifest, ...manifest.screens])
+    if (spec.exactSize !== undefined && typeof spec.exactSize !== 'boolean')
+      throw Error('exactSize must be boolean')
   const seen = new Set<string>()
   const outputs = new Set<string>()
   for (const s of manifest.screens) {
@@ -205,6 +208,11 @@ export async function runSuite(
         }
         try {
           const ref = refPath ? await fs.readFile(refPath) : undefined
+          if (
+            screen.referenceSha256 !== undefined &&
+            (!ref || createHash('sha256').update(ref).digest('hex') !== screen.referenceSha256)
+          )
+            throw Error('Frozen reference missing or changed for ' + screen.id)
           const hash = createHash('sha256')
           hash.update(
             JSON.stringify({
@@ -275,6 +283,7 @@ export async function runSuite(
           }
           if (ref) {
             const scanOpts: Options = {
+              exactSize: screen.exactSize ?? manifest.exactSize,
               limits: { ...manifest.limits, ...screen.limits },
               seams: screen.seams,
               roi: screen.roi,
@@ -299,6 +308,9 @@ export async function runSuite(
               if (f.status !== 'pass') failures.push('component:' + f.selector)
             for (const f of report.checks ?? [])
               if (f.status !== 'pass') failures.push(f.kind + ':' + f.name)
+            item.changedPct = report.changedPct
+            if (report.changedPct > (report.limits.changedPct ?? 100)) failures.push('changedPct')
+            if (report.exactSize && !report.dimensionsMatch) failures.push('dimensions')
             if (report.seams?.count) failures.push('seams')
             for (const key of ['mean', 'peak', 'aspect'] as const)
               if (report[key] > report.limits[key]) failures.push(key)

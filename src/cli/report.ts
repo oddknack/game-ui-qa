@@ -35,6 +35,13 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
       '% (limit ' +
       r.limits.aspect +
       '%).',
+    r.changed + ' pixels differ (' + Number(r.changedPct.toPrecision(6)) + '% of compared pixels).',
+    ...(r.limits.changedPct !== undefined
+      ? ['Changed pixel limit ' + r.limits.changedPct + '%.']
+      : []),
+    ...(r.exactSize && !r.dimensionsMatch
+      ? ['Exact dimensions required. Capture at the target size.']
+      : []),
     r.hotCount + ' tiles exceed the peak limit. Check the images for the underlying cause.',
   ]
   if (prev) {

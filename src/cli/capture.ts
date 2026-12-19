@@ -299,8 +299,10 @@ export async function captureWithBrowser(
         singleRowSels: string[]
       }) => {
         const round1 = (n: number) => Math.round(n * 10) / 10
-        const isVisible = (el: Element) => {
-          if (el.closest('[inert], [hidden], [aria-hidden="true"]')) return false
+        // ARIA controls the accessibility tree. Painted decoration still has
+        // geometry, even when screen readers should skip it.
+        const isPainted = (el: Element) => {
+          if (el.closest('[hidden]')) return false
           const checkVis = (
             el as Element & {
               checkVisibility?: (opts?: {
@@ -323,6 +325,8 @@ export async function captureWithBrowser(
           const r = el.getBoundingClientRect()
           return r.width > 0.5 && r.height > 0.5
         }
+        const isVisible = (el: Element) =>
+          !el.closest('[inert], [aria-hidden="true"]') && isPainted(el)
         const pseudoBox = (el: Element, pseudo: '::before' | '::after'): Box | undefined => {
           const cs = getComputedStyle(el, pseudo)
           if (!cs.content || cs.content === 'none' || cs.display === 'none') return undefined
@@ -372,7 +376,7 @@ export async function captureWithBrowser(
             },
             selector: sel,
             box: [round1(r.x), round1(r.y), round1(r.width), round1(r.height)],
-            visible: isVisible(el),
+            visible: isPainted(el),
             overflowPx: [
               Math.max(0, el.scrollWidth - el.clientWidth),
               Math.max(0, el.scrollHeight - el.clientHeight),
@@ -689,7 +693,7 @@ export async function captureWithBrowser(
             // A mixed grid may pair a control with a label or version cell.
             // Count all in-flow cells before diagnosing a lone action.
             const cells = Array.from(container.children).filter(
-              (c) => isVisible(c) && !['absolute', 'fixed'].includes(getComputedStyle(c).position),
+              (c) => isPainted(c) && !['absolute', 'fixed'].includes(getComputedStyle(c).position),
             )
             if (cells.length % cols === 0) return
             // Only flag orphan-wrapped action rows (e.g. 3 cols with 4 buttons leaving 1 orphan button on row 2)
@@ -713,7 +717,7 @@ export async function captureWithBrowser(
 
         // 4. Broken <img> elements
         for (const img of Array.from(document.querySelectorAll('img'))) {
-          if (!isVisible(img)) continue
+          if (!isPainted(img) || img.closest('[inert]')) continue
           if (img.complete && img.naturalWidth === 0) {
             const r = img.getBoundingClientRect()
             issues.push({

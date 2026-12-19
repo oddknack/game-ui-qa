@@ -701,3 +701,15 @@ test('overflow is opt-in per axis and fails on missing evidence even with an exa
   assert.match(check('x').note!, /no evidence/)
   assert.throws(() => plan('xy'), /noOverflow/)
 })
+
+test('pixel incidence uses active pixels and distinguishes low amplitude changes', () => {
+  const a = { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(255) }
+  const b = { ...a, data: a.data.slice() }
+  b.data[0] = 254
+  const report = scan(a, b, { roi: [0, 0, 2, 1] })
+  assert.equal(report.changedPct, 50)
+  assert.equal(scan(a, b, { limits: { changedPct: 24 } }).status, 'fail')
+  assert.equal(scan(a, b, { limits: { changedPct: 25 } }).status, 'pass')
+  assert.throws(() => scan(a, b, { limits: { changedPct: 101 } }), /changedPct/)
+  assert.ok(report.mean < 1)
+})

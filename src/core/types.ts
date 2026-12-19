@@ -89,6 +89,7 @@ export interface Finding {
   status: 'pass' | 'fail' | 'review'
 }
 export interface Limits {
+  changedPct?: number
   mean: number
   peak: number
   aspect: number
@@ -201,6 +202,7 @@ export interface Report {
   mean: number
   peak: number
   aspect: number
+  changedPct: number
   changed: number
   tile: number
   hotCount: number
@@ -259,6 +261,8 @@ export interface DomSnapshot {
   }
 }
 export interface SuiteScreen {
+  referenceSha256?: string
+  exactSize?: boolean
   seams?: SeamOptions
   id: string
   url: string
@@ -294,6 +298,7 @@ export interface SuiteScreen {
   layout?: string | ScreenLayout
 }
 export interface SuiteManifest {
+  exactSize?: boolean
   baseUrl?: string
   viewport?: Size
   dpr?: number
@@ -309,6 +314,7 @@ export interface SuiteManifest {
   screens: SuiteScreen[]
 }
 export interface SuiteItemResult {
+  changedPct?: number
   contractId?: string
   coverage?: 'frame' | 'partial' | 'no-reference'
   failures?: string[]

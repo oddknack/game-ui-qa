@@ -126,3 +126,11 @@ pnpm demo
 Application code, build scripts, packaging and tests use strict TypeScript. Run `pnpm package:release` from a clean Git checkout after building to create the ZIP, HTML and SHA256SUMS locally. Packaging uses Git, zip and unzip.
 
 The TypeScript core is shared by the viewer and CLI. A single-file HTML build is written to `dist/game-ui-qa.html`. See [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) and [MIT license](LICENSE).
+
+### Freeze game captures
+
+Set `exactSize: true` on a suite or screen to reject different pixel dimensions even at the same aspect ratio. A screen can pin `referenceSha256` to the lowercase SHA-256 of the original PNG. A mismatch is a capture error. Keep the manifest outside the implementation workspace. The compiler's `game-suite.json` includes both settings per viewport.
+
+`changedPct` is the percentage of compared pixels with any visible difference. It counts a one-channel rounding error and a missing sprite pixel equally. Use it alongside `mean` (magnitude), `peak` (worst tile) and the DOM audit. For strict reproduction, omit masks, crops and shifts.
+
+Set `limits.changedPct` from 0 to 100 to enforce an independent changed-pixel budget in scans, suites or loops. For example, `{"exactSize":true,"limits":{"mean":1,"changedPct":1}}` requires both measures at or below 1%. Layout checks include painted decorative layers with `aria-hidden`. Interaction audits still skip inert elements.

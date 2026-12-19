@@ -125,3 +125,11 @@ pnpm demo
 应用、构建脚本、打包器和测试统一使用严格模式的 TypeScript。在干净的 Git 仓库中构建后，运行 `pnpm package:release` 可在本地生成 ZIP、HTML 和 SHA256SUMS。打包依赖 Git、zip 和 unzip。
 
 浏览器与命令行共享 TypeScript 核心，构建后的离线页面位于 `dist/game-ui-qa.html`。参阅[贡献指南](CONTRIBUTING.md)、[安全说明](SECURITY.md)与 [MIT 许可证](LICENSE)。
+
+### 冻结实机页面的对照稿
+
+在套件或单屏设置 `exactSize: true`，同宽高比但像素尺寸不同也会失败。单屏可用 `referenceSha256` 固定原始 PNG 的小写 SHA-256，文件变化时以错误退出。将清单保存在实施目录之外。编译器输出的 `game-suite.json` 已为每个视口设置这两项。
+
+`changedPct` 表示参与比较的像素中有任何可见差异的比例。一个通道相差一级和丢失图标上的一个像素都计一次。请同时检查整图平均色差 `mean`、最差区块 `peak` 与 DOM 审计。严格复刻时不要设置遮罩、裁剪或容许偏移。
+
+在单图、套件和修复循环中，可用 `limits.changedPct` 设置 0 到 100 的独立差异像素门槛。例如 `{"exactSize":true,"limits":{"mean":1,"changedPct":1}}` 要求两项都不超过 1%。布局检查会测量标记了 `aria-hidden` 但实际绘制的装饰层，交互审计仍跳过 inert 元素。
