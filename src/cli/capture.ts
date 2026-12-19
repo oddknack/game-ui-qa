@@ -9,6 +9,7 @@ import {
   detectBakedTextLeaks,
   type TextSlotSample,
 } from '../core/backdrop.js'
+import { detectBands } from '../core/bands.js'
 import { decodeBuffer } from './images.js'
 
 export interface CaptureOptions {
@@ -22,6 +23,7 @@ export interface CaptureOptions {
   selectors?: string[]
   minVisible?: number
   minTarget?: number
+  auditBands?: boolean
   auditBackdrop?: boolean
   checkPress?: boolean
   pressSelectors?: string[]
@@ -134,6 +136,7 @@ export async function captureWithBrowser(
   const dpr = options.dpr ?? 1
   const waitMs = options.waitMs ?? 0
   const timeoutMs = options.timeoutMs ?? 15000
+  if (options.auditBands && !options.domOut) throw Error('auditBands requires DOM output or audit')
   const { minVisible } = options
   if (minVisible !== undefined) {
     if (!Number.isFinite(minVisible) || minVisible <= 0 || minVisible > 1)
@@ -905,6 +908,15 @@ export async function captureWithBrowser(
       snapshot.audit.issues.push(...pressIssues)
     }
 
+    if (options.auditBands) {
+      for (const { axis, thickness } of detectBands(await decodeBuffer(png))) {
+        snapshot.audit.issues.push({
+          kind: 'viewport-bands',
+          selector: 'html',
+          detail: `paired ${axis} margins about ${+(thickness / dpr).toFixed(1)} CSS px each with abrupt inner edges. Check background coverage and sizing containers.`,
+        })
+      }
+    }
     snapshot.audit.status = snapshot.audit.issues.length === 0 ? 'pass' : 'fail'
     if (runtimeErrors.length) snapshot.errors = runtimeErrors
     await writeFile(options.domOut, JSON.stringify(snapshot, null, 2) + '\n', {

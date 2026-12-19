@@ -51,6 +51,8 @@ Start from this report-only job. Change the executable path, URL, selectors, vie
 
 Keep `--audit` for standalone capture. In a loop its nonzero exit would stop the renderer before the fixer receives evidence. Use `requireAudit` with `--dom-out` instead. The loop checks `audit.status` and layout drift independently of pixel similarity. Use separate runs for full screens and seam-sensitive regions because `roi` limits the whole raster comparison. Check clipping against the captured state and verify hit targets separately. A seam candidate may be a shifted straight edge. Inspect both sides of the reported boundary before changing the layer.
 
+For responsive full-bleed backgrounds add `--audit-bands` to capture or `auditBands: true` to a suite screen. Compare two aspect ratios. Check the size of the nearest CSS container if paired margins appear.
+
 ## 3. Choose the execution mode
 
 **Read-only:** Record the command, return code, dimensions and report path. Send the generated task only to the authorized implementation agent. After a change, take a fresh screenshot and rerun the original check.

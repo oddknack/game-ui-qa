@@ -167,8 +167,8 @@ export async function runSuite(
             : undefined
       if (screen.seams !== undefined && !screen.reference)
         throw Error('Seams require a reference image')
-      if (screen.minVisible !== undefined && screen.audit === false)
-        throw Error('minVisible requires audit')
+      if ((screen.minVisible !== undefined || screen.auditBands) && screen.audit === false)
+        throw Error('minVisible and auditBands require audit')
       const selectors = collectSelectors(screen, plan, layout)
       const layoutSingleRows = (layout?.elements ?? [])
         .filter((e) => e.singleRow)
@@ -210,6 +210,7 @@ export async function runSuite(
               selectors,
               minVisible: screen.minVisible,
               minTarget: screen.minTarget ?? manifest.minTarget,
+              auditBands: screen.auditBands,
               auditBackdrop: screen.auditBackdrop ?? manifest.auditBackdrop ?? Boolean(refPath),
               checkPress: screen.checkPress ?? manifest.checkPress ?? doAudit,
               pressSelectors: screen.pressSelectors,

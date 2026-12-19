@@ -143,6 +143,12 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
       return
     }
     res.setHeader('Content-Type', 'text/html')
+    if (req.url === '/bands') {
+      res.end(
+        '<style>body{margin:0 33.25px;background:navy}main{height:100vh;background:orange}</style><main></main>',
+      )
+      return
+    }
     if (req.url === '/scroll') {
       res.end(`<!doctype html><html><head><style>
         html,body{margin:0;height:100%;overflow:hidden;background:#181230}
@@ -238,6 +244,21 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
   assert.equal(clippedSnap.audit.status, 'fail')
   assert.ok(clippedSnap.audit.issues.some((i) => i.kind === 'clipped' && i.selector === '#off'))
 
+  const bandSnap = await capture(
+    baseUrl + '/bands',
+    375,
+    667,
+    path.join(dir, 'bands.png'),
+    'main',
+    {
+      domOut: path.join(dir, 'bands.json'),
+      dpr: 2,
+      auditBands: true,
+    },
+  )
+  assert.ok(
+    bandSnap?.audit.issues.some((i) => i.kind === 'viewport-bands' && i.detail.includes('33')),
+  )
   // 2. Broken image and console.error are caught; click-hiding ready-selector emits helpful hint.
   const badSnap = await capture(baseUrl + '/', 390, 600, path.join(dir, 'bad.png'), '#btn', {
     domOut: path.join(dir, 'bad.dom.json'),

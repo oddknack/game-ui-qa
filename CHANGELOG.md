@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Flag unexpected paired margins in full-bleed screens with `--audit-bands` without requiring a reference.
 - Detect new straight edges on aligned images with `scan --seams`, per-screen suite settings and loop options.
 - Measure actual viewport and ancestor clipping with `capture --min-visible`. Avoid diagnosing full mixed grids or explicitly placed rows as orphaned rows.
 - Allow repair loops to require a DOM audit and protected layout file alongside the raster check. Include failed selectors and edge locations in the repair brief.

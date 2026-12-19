@@ -24,7 +24,7 @@ const help = `game-ui-qa
   capture <local-url> <width> <height> <out.png> [ready-selector]
           [--storage json-or-file] [--click selector] [--wait-ms n] [--timeout-ms n] [--dpr 1..3]
           [--dom-out file.json] [--selectors s1,s2] [--min-target px] [--min-visible ratio] [--audit]
-          [--audit-backdrop] [--check-press] [--press-selectors s1,s2] [--max-press-shift px]
+          [--audit-bands] [--audit-backdrop] [--check-press] [--press-selectors s1,s2] [--max-press-shift px]
           [--single-row-selectors s1,s2] [--overwrite]
   capture <local-url> --viewports w1xh1,w2xh2 --out-dir <dir> [--ready selector] [capture flags]
   suite <manifest.json> <out-dir> [--only id1,id2] [--overwrite]
@@ -262,7 +262,7 @@ async function main([action, ...args]: string[]) {
         '--out-dir',
         '--ready',
       ]),
-      new Set(['--overwrite', '--audit', '--audit-backdrop', '--check-press']),
+      new Set(['--overwrite', '--audit', '--audit-bands', '--audit-backdrop', '--check-press']),
     )
     const storageArg = values.get('--storage')?.at(-1) ?? values.get('--local-storage')?.at(-1)
     const opts: CaptureOptions = {
@@ -285,6 +285,7 @@ async function main([action, ...args]: string[]) {
       minTarget: values.has('--min-target')
         ? Number(values.get('--min-target')!.at(-1))
         : undefined,
+      auditBands: bools.has('--audit-bands'),
       auditBackdrop: bools.has('--audit-backdrop'),
       checkPress: bools.has('--check-press'),
       pressSelectors: values

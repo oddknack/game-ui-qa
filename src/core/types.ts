@@ -169,6 +169,7 @@ export interface DomAuditIssue {
     | 'text-overflow'
     | 'text-bleed'
     | 'viewport-overflow'
+    | 'viewport-bands'
     | 'clipped'
     | 'broken-image'
     | 'broken-asset'
@@ -207,6 +208,7 @@ export interface SuiteScreen {
   storage?: Record<string, unknown>
   selectors?: string[]
   audit?: boolean
+  auditBands?: boolean
   auditBackdrop?: boolean
   checkPress?: boolean
   pressSelectors?: string[]
