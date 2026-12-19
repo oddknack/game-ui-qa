@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Identify likely right-edge elements in viewport overflow reports, including inert layers.
+
 - Pin suite references by SHA-256, enforce exact dimensions and report changed-pixel percentages separately from color error.
 
 - Surface failure labels, movement hints and unscored screens in the mobile suite gallery. Support nested scan output paths.

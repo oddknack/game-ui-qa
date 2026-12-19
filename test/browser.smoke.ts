@@ -192,6 +192,13 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
       </style></head><body><button id="off">Off</button></body></html>`)
       return
     }
+    if (req.url === '/wide') {
+      res.end(`<!doctype html><style>body{margin:0}</style>
+        <div style="overflow:clip"><div id="clipped" style="width:424px;height:20px"></div></div>
+        <main inert style="opacity:0"><button id="save" style="width:424px">Save</button></main>
+        <aside id="fixed" style="position:fixed;left:0;width:424px">Overlay</aside>`)
+      return
+    }
     if (req.url === '/clean') {
       res.end(`<!doctype html><html><head><style>
         body{margin:0;background:#181230;color:#fff}
@@ -238,6 +245,14 @@ test('capture ignores inert/opacity-0 ancestors, flags broken images, records co
   assert.equal(cleanSnap.elements['#ghostTiny'].visible, false)
   assert.equal(cleanSnap.audit.status, 'pass')
   assert.deepEqual(cleanSnap.audit.issues, [])
+
+  const wide = await capture(baseUrl + '/wide', 390, 600, path.join(dir, 'wide.png'), '#fixed', {
+    domOut: path.join(dir, 'wide.dom.json'),
+  })
+  const overflow = wide?.audit.issues.find((issue) => issue.kind === 'viewport-overflow')
+  assert.ok(overflow)
+  assert.match(overflow.detail, /#save \(inert: main\) at 424px/)
+  assert.doesNotMatch(overflow.detail, /#fixed|#clipped/)
 
   // 1b. Off-fold buttons inside overflow-y:auto scroller pass audit, while truly clipped off-viewport buttons still fail.
   const scrollSnap = await capture(

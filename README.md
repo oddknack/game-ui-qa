@@ -134,3 +134,5 @@ Set `exactSize: true` on a suite or screen to reject different pixel dimensions 
 `changedPct` is the percentage of compared pixels with any visible difference. It counts a one-channel rounding error and a missing sprite pixel equally. Use it alongside `mean` (magnitude), `peak` (worst tile) and the DOM audit. For strict reproduction, omit masks, crops and shifts.
 
 Set `limits.changedPct` from 0 to 100 to enforce an independent changed-pixel budget in scans, suites or loops. For example, `{"exactSize":true,"limits":{"mean":1,"changedPct":1}}` requires both measures at or below 1%. Layout checks include painted decorative layers with `aria-hidden`. Interaction audits still skip inert elements.
+
+On horizontal document overflow, inspect the right-edge candidates in the DOM issue. Inert layers can expand the document even when a screenshot matches. These are diagnostic hints, not proof of causality.

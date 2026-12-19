@@ -399,10 +399,35 @@ export async function captureWithBrowser(
         const issues: DomAuditIssue[] = []
         const horizontalOverflow = document.documentElement.scrollWidth > vp[0] + 1
         if (horizontalOverflow) {
+          // An inert or transparent layer can still widen the document. Inspect
+          // layout boxes without mutating the page or changing the audit verdict.
+          const width = document.documentElement.scrollWidth
+          const edges = new Set<string>()
+          for (const el of document.querySelectorAll('body *')) {
+            const rect = el.getBoundingClientRect()
+            const right = rect.right + window.scrollX
+            if (rect.width <= 0 || Math.abs(right - width) > 1) continue
+            if (getComputedStyle(el).position === 'fixed') continue
+            let parent = el.parentElement
+            while (parent && parent !== document.body) {
+              if (
+                getComputedStyle(parent).overflowX !== 'visible' &&
+                parent.getBoundingClientRect().right + window.scrollX < right - 1
+              )
+                break
+              parent = parent.parentElement
+            }
+            if (parent && parent !== document.body) continue
+            const inert = el.closest('[inert]')
+            const context = inert ? ` (inert: ${describeEl(inert)})` : ''
+            edges.add(`${describeEl(el)}${context} at ${round1(right)}px`)
+            if (edges.size === 3) break
+          }
+          const hint = edges.size ? `. Check right edges: ${[...edges].join(', ')}` : ''
           issues.push({
             kind: 'viewport-overflow',
             selector: 'html',
-            detail: `scrollWidth ${document.documentElement.scrollWidth}px exceeds viewport ${vp[0]}px`,
+            detail: `scrollWidth ${width}px exceeds viewport ${vp[0]}px${hint}`,
           })
         }
         const inScrollAxis = (el: Element, axis: 'x' | 'y', rect: DOMRect) => {
