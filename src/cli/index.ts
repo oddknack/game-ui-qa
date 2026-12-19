@@ -16,7 +16,7 @@ import { formatSuiteMarkdown, runSuite } from './suite.js'
 const help = `game-ui-qa
   scan <reference> <render> <directory> [--strict | options.json]
        [--roi x,y,w,h] [--ignore x,y,w,h] [--ignore-selectors s1,s2] [--ignore-pad px]
-       [--check-selectors s1,s2] [--component-limit pct] [--layout screen.layout.json]
+       [--rules rules.json] [--check-selectors s1,s2] [--component-limit pct] [--layout screen.layout.json]
        [--seams minLength,contrast] [--shift 0..2] [--align-search 0..64] [--dom dom.json] [--overwrite]
   init-layout <reference> <dom.json> <out.layout.json>
               [--overlay out.png] [--id name] [--tolerance px] [--selectors s1,s2] [--overwrite]
@@ -110,6 +110,7 @@ async function main([action, ...args]: string[]) {
     const { pos, values, bools } = splitFlags(
       args,
       new Set([
+        '--rules',
         '--seams',
         '--roi',
         '--ignore',
@@ -132,6 +133,12 @@ async function main([action, ...args]: string[]) {
       : optFile
         ? JSON.parse(await fs.readFile(optFile, 'utf8'))
         : {}
+    const rulesFiles = values.get('--rules')
+    if (rulesFiles) {
+      if (rulesFiles.length !== 1 || options.rules !== undefined)
+        throw Error('Provide exactly one rules plan')
+      options.rules = JSON.parse(await fs.readFile(rulesFiles[0], 'utf8'))
+    }
     const seamFlags = values.get('--seams')
     if (seamFlags) {
       const parts = seamFlags[0].split(',')

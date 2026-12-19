@@ -64,6 +64,16 @@ For screens designed to fill the viewport, add `--audit-bands` to the capture co
 
 For automatic retries, set `requireAudit: true` and optionally provide a `layout` file in the job. Use `--dom-out {dom}` in the capture command and omit `--audit` so the loop can turn mismatches into repair instructions. See the [agent guide](AGENTS.md).
 
+## Check icons, lettering and highlights
+
+Copy [the example plan](examples/details.json). Set its size to the exact reference dimensions and draw boxes around an icon, a single text run and a reflective edge. The offline viewer also lets you draw these regions.
+
+```sh
+pnpm qa scan reference.png actual.png report-detail --rules examples/details.json
+```
+
+Open `details.png` to locate missing signal in cyan and extra signal in red. Inspect `report.json` for edge mismatch, estimated stroke widths and the center and energy of highlights. Compare the same text, size and state. Low reference signal requires review. Each rule can block a pass even when the mean error is small. See [measurement details](docs/reference.md#reference-detail-rules).
+
 ## Connect an agent
 
 ```sh

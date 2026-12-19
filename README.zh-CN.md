@@ -61,6 +61,16 @@ pnpm qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,3
 
 要让 AI 收到失败原因并继续返修，在任务中设置 `"requireAudit": true`，还可用 `layout` 指定布局文件。截图命令使用 `--dom-out {dom}` 并去掉 `--audit`，让循环读取报告并判断是否返修。详见 [Agent 操作指南](AGENTS.md)。
 
+## 检查素材轮廓、字重与材质高光
+
+复制[规则示例](examples/details.json)，按参考图的真实像素尺寸填写 `size`，分别框选图标、单行文字与反光边缘，也可在离线查看器中框选。
+
+```sh
+pnpm qa scan reference.png actual.png report-detail --rules examples/details.json
+```
+
+打开 `details.png` 看差异位置。青色代表实装缺少的部分，红色代表实装多出的部分。打开 `report.json` 查看轮廓缺失与新增比例、估算笔画宽度、高光能量与中心。字重检查要求文案、字号和状态一致，无法从像素确定字体名称或 CSS 数值。高光检查只测亮度分布，避免把白字和发光特效框进金属边缘。参考信号不足会要求复核。任一区域未通过都会阻止整体验收，即使整图平均差已很低。[测量说明](docs/reference.md#reference-detail-rules)
+
 ## 让 AI 自动修复
 
 ```sh

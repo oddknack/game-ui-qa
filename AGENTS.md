@@ -20,6 +20,13 @@ pnpm qa scan reference.png actual.png report-001
 
 Inspect the first capture for a wrong route, loading state, missing fonts or cookies. Verify that both images show the same state. Use a unique output path. For single-image geometry checks use `pnpm qa check rules.json actual.png`. Review low edge coverage manually. Full-frame scan needs no predefined boxes.
 
+### Diagnose small components
+
+1. Copy [a region plan](examples/details.json) and set reference dimensions, boxes and limits before the first capture. Keep full-frame mean, worst tile, layout and these checks separate. A 5% frame budget is an average visible channel difference, not a percentage of wrong pixels.
+2. Run `pnpm qa scan reference.png actual.png out-001 --rules plan.json`. A suite accepts a plan or relative file in each screen's `rules`. In a loop, embed the plan object in `options.rules` and include `{details}` with `{report}` and `{feedback}` for the authorized fixer when using detail rules.
+3. Inspect `details.png` and the per-check metrics. Check position and asset bounds first. Use alpha edges for transparent sprites. Compare stroke widths on identical words at the same size. Isolate material reflections from lettering. Review weak evidence and record state differences separately. Never resolve them by relaxing limits, changing a target or hiding dynamic areas during repair.
+4. Recapture the same scene after the change. Report the original and new means, peak and each failed or inconclusive rule. Test input, short screens and other locales separately.
+
 ### Require layout, visibility and seams in a loop
 
 Start from this report-only job. Change the executable path, URL, selectors, viewport and region before running. Use a reviewed layout file in design coordinates. Include every required layout selector in the DOM capture. Remove `layout` if there is no coordinate contract.

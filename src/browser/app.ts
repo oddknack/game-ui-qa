@@ -213,6 +213,7 @@ function run() {
       el('span', labels[r.status], 'pill ' + r.status),
     )
     item.append(top, el('b', r.value + '% ', r.status), el('small', ' / Limit ' + r.limit + '%'))
+    if (r.note) item.append(el('div', r.note, 'muted'))
     const s = r.shape
     if (s)
       item.append(
@@ -254,6 +255,12 @@ function note() {
     circle: 'Long axis divided by short axis, minus one. Check edges below 65% coverage.',
     concentric: 'Distance between outer and inner fitted centers as a percent of outer diameter.',
     pixels: 'Mean absolute visible difference over the selected area.',
+    contour:
+      'Compare missing and extra edges within two reference pixels. Leave padding around the silhouette.',
+    'font-weight':
+      'Estimate stroke thickness. Select the same text on a plain background at matching sizes.',
+    highlight:
+      'Compare the strength and location of bright areas. Select the same material without lettering.',
     scale: 'Compare ratios. Remap the same component in the render.',
   }[$('kind').value as RuleKind]
 }
@@ -261,6 +268,7 @@ function apply(box: Box, i: number) {
   const kind = $('kind').value as RuleKind
   if (kind !== 'circle' && !ref) return warn('Load a reference first')
   const q: Rule = {
+    ...(i >= 0 && plan.checks[i].kind === kind ? plan.checks[i] : {}),
     name: $('name').value.trim() || 'Region ' + (plan.checks.length + 1),
     kind,
     limit: $('limit').valueAsNumber,

@@ -35,6 +35,18 @@ test('offline viewer opens, detects a stretched ring and compares two local file
   await saveImage(render, fixture(true))
   await page.setInputFiles('#pairInput', [target, render])
   await page.locator('#automatic .fail').waitFor()
+  for (const kind of ['contour', 'font-weight', 'highlight']) {
+    await page.click('#new')
+    await page.selectOption('#kind', kind)
+    for (const [i, value] of ['320', '35', '330', '350'].entries())
+      await page.locator('#coords input').nth(i).fill(value)
+    await page.click('#apply')
+    await page.locator('#results .result').last().waitFor()
+    assert.equal(await page.innerText('#message'), '')
+  }
+  assert.match(await page.innerText('#results'), /reference edges/i)
+  assert.match(await page.innerText('#results'), /stroke estimate|ink contrast|rendered lettering/i)
+  assert.match(await page.innerText('#results'), /highlight/i)
   await page.click('#strict')
   await page.click('[data-mode=mix]')
   await page.setInputFiles('#picker', target)
@@ -349,6 +361,7 @@ test('v0.5.0 DOM audit catches text-bleed, duplicate-icon, unexpected-wrap, bake
         #row{position:absolute;left:10px;top:320px;width:360px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
         #row button{height:48px}
       </style></head><body>
+        <button id="rating" style="width:90px;height:60px"><span>3</span><span style="display:flex"><img width="16" height="16" src="${iconSvg}"/><img width="16" height="16" src="${iconSvg}"/><img width="16" height="16" src="${iconSvg}"/></span></button>
         <div id="pill"><span>Seen 0 / 12</span></div>
         <button id="cta"><span>Equip</span><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 8l4 4 8-8" stroke="#221" fill="none"/></svg></button>
         <div id="row"><button>A</button><button>B</button><button>C</button><button style="grid-row:2">D</button></div>

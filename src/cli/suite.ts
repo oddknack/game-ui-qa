@@ -157,6 +157,7 @@ export async function runSuite(
         typeof screen.rules === 'string'
           ? JSON.parse(await fs.readFile(path.resolve(manifestDir, screen.rules), 'utf8'))
           : screen.rules
+      if (plan !== undefined && !Array.isArray(plan?.checks)) throw Error('Invalid rules plan')
       const layout: ScreenLayout | undefined =
         typeof screen.layout === 'string'
           ? validateLayoutSchema(
@@ -255,6 +256,8 @@ export async function runSuite(
             item.hotCount = report.hotCount
             item.triptychFile = path.join(itemDir, 'triptych.png')
             if (report.alignmentHint) item.alignmentHint = report.alignmentHint
+            if (report.checks?.some((c) => c.metrics))
+              item.detailFile = path.join(itemDir, 'details.png')
             if (report.checks?.length) {
               item.checksTotal = report.checks.length
               item.checksPassed = report.checks.filter((c) => c.status === 'pass').length
@@ -278,7 +281,8 @@ export async function runSuite(
             item.layoutTotal = lf.length
             item.layoutPassed = lf.filter((x) => x.status === 'pass').length
             if (lf.some((x) => x.status !== 'pass')) item.status = 'fail'
-          } else if (plan) {
+          }
+          if (!refPath && plan) {
             const actualImg = await decode(renderFile)
             const resolved = resolvePlanSelectors(
               plan,

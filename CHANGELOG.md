@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compare visible or alpha contours, apparent stroke width and highlight distribution in reference regions. Pass a plan via `scan --rules`, the viewer, a suite or a repair loop. Include diagnostics in reports and expose `{details}` to fixers.
+- Recognize compact nested rating rows during duplicate icon checks. Validate selector evidence and run reference-free rules alongside layout checks.
+
 - Flag unexpected paired margins in full-bleed screens with `--audit-bands` without requiring a reference.
 - Detect new straight edges on aligned images with `scan --seams`, per-screen suite settings and loop options.
 - Measure actual viewport and ancestor clipping with `capture --min-visible`. Avoid diagnosing full mixed grids or explicitly placed rows as orphaned rows.

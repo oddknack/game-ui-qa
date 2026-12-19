@@ -70,6 +70,10 @@ export function formatSuiteGalleryHtml(summary: SuiteSummary, outDir: string): s
         renderHref && renderHref !== imgHref
           ? `<a class="raw-link" href="${escapeHtml(renderHref)}" target="_blank" rel="noopener">Render</a>`
           : ''
+      const detailHref = relHref(outDir, it.detailFile)
+      const detailLink = detailHref
+        ? `<a class="raw-link" href="${escapeHtml(detailHref)}" target="_blank" rel="noopener">Details</a>`
+        : ''
       const feedbackHref = relHref(outDir, it.feedbackFile)
       const feedbackLink = feedbackHref
         ? `<a class="raw-link" href="${escapeHtml(feedbackHref)}" target="_blank" rel="noopener">Feedback</a>`
@@ -85,6 +89,7 @@ export function formatSuiteGalleryHtml(summary: SuiteSummary, outDir: string): s
       <span class="vp">${escapeHtml(it.viewport.join('x'))}</span>
       ${rawLink}
       ${layoutLink}
+      ${detailLink}
       ${feedbackLink}
     </div>
     <span class="badge ${statusClass}">${escapeHtml(it.status.toUpperCase())}</span>

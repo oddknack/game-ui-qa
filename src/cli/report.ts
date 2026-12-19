@@ -7,6 +7,7 @@ import {
   ignoreBoxesFromDom,
   resolvePlanSelectors,
 } from '../core/regions.js'
+import { renderDetailMap } from '../core/details.js'
 import { scan } from '../core/scan.js'
 import { buildTriptych, renderCirclesOverlay } from '../core/overlay.js'
 import { renderLayoutOverlay, validateLayout } from '../core/layout.js'
@@ -94,8 +95,18 @@ export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspec
   if (r.mean > r.limits.mean || r.peak > r.limits.peak)
     for (const v of r.regions)
       lines.push('- Reference [' + v.box + '] / render [' + v.actual + '] / ' + v.error + '%')
+  if (r.checks?.some((v) => v.metrics))
+    lines.push(
+      'See details.png in reference coordinates. Cyan: missing. Red: extra. Gray: shared signal. Highlight and ink masks are pixel views, not the aggregate scores.',
+    )
   for (const v of r.checks || [])
     if (v.status !== 'pass') {
+      if (v.metrics) {
+        lines.push(
+          `- ${v.name} (${v.kind}) ${v.status}: ${v.value}% (limit ${v.limit}%). Reference [${v.referenceBox}], render [${v.box}]. ${v.note}`,
+        )
+        continue
+      }
       const extra =
         v.kind === 'concentric' && v.offsetPx !== undefined
           ? ' offset=' + v.offsetPx + 'px'
@@ -202,9 +213,11 @@ export async function inspect(
     r.audit = dom.audit
     if (dom.audit.status === 'fail') r.status = 'fail'
   }
-  if (options.rules) {
+  if (options.rules !== undefined) {
     const resolved = resolvePlanSelectors(options.rules, [b.width, b.height], dom)
     r.checks = analyze(a, b, resolved)
+    if (r.checks.some((c) => c.metrics))
+      await saveImage(path.join(out, 'details.png'), renderDetailMap(a, b, r.checks))
     if (r.checks.some((c) => c.status !== 'pass')) r.status = 'fail'
   }
   if (componentSelectors?.length && dom) {

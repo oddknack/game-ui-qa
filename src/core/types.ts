@@ -6,10 +6,45 @@ export interface Raster {
 }
 export type Size = [number, number]
 export type Box = [number, number, number, number]
-export type RuleKind = 'circle' | 'pixels' | 'scale' | 'concentric'
+export type RuleKind =
+  'circle' | 'pixels' | 'scale' | 'concentric' | 'contour' | 'font-weight' | 'highlight'
 export type EdgePolarity = 'auto' | 'same' | 'any'
 export type PseudoKind = '::before' | '::after'
+export type DetailMetrics =
+  | {
+      kind: 'contour'
+      threshold: number
+      tolerancePx: number
+      edgeSource: 'visible' | 'alpha'
+      referenceEdges: number
+      actualEdges: number
+      missingPct: number
+      extraPct: number
+    }
+  | {
+      kind: 'font-weight'
+      threshold: number
+      ink: 'light' | 'dark'
+      referenceWidth: number
+      actualWidth: number
+      referenceCoverage: number
+      actualCoverage: number
+    }
+  | {
+      kind: 'highlight'
+      threshold: number
+      referenceCenter: Size | null
+      actualCenter: Size | null
+      referenceEnergy: number
+      actualEnergy: number
+      referencePeak: number
+      actualPeak: number
+    }
 export interface Rule {
+  threshold?: number
+  tolerancePx?: number
+  edgeSource?: 'visible' | 'alpha'
+  ink?: 'light' | 'dark'
   name: string
   kind: RuleKind
   box: Box
@@ -37,6 +72,9 @@ export interface Fit {
   quadrants?: [number, number, number, number]
 }
 export interface Finding {
+  metrics?: DetailMetrics
+  referenceBox?: Box
+  note?: string
   name: string
   kind: RuleKind
   box: Box
@@ -250,6 +288,7 @@ export interface SuiteItemResult {
   status: 'pass' | 'fail' | 'error'
   renderFile?: string
   triptychFile?: string
+  detailFile?: string
   feedbackFile?: string
   seamCount?: number
   domFile?: string

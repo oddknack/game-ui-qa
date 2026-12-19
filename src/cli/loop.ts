@@ -130,6 +130,7 @@ export async function loop(file: string) {
         feedback: path.join(round, 'feedback.md'),
         heatmap: path.join(round, 'heatmap.png'),
         triptych: path.join(round, 'triptych.png'),
+        details: path.join(round, 'details.png'),
         overlay: path.join(round, 'circles-overlay.png'),
         root,
         round,
@@ -137,7 +138,7 @@ export async function loop(file: string) {
       function run(kind: 'capture' | 'fix' | 'verify', input = '') {
         const [exe, ...args] = job[kind]!.map((x) =>
           x.replace(
-            /\{(actual|dom|target|report|feedback|heatmap|triptych|overlay|root|round)\}/g,
+            /\{(actual|dom|target|report|feedback|heatmap|triptych|overlay|details|root|round)\}/g,
             (_, key: string) => paths[key],
           ),
         )
@@ -210,6 +211,7 @@ export async function loop(file: string) {
         ...(layout ? ['Layout overlay: ' + path.join(round, 'layout-overlay.png')] : []),
         'Heatmap: ' + paths.heatmap,
         'Triptych: ' + paths.triptych,
+        ...(fs.existsSync(paths.details) ? ['Detail map: ' + paths.details] : []),
         ...(fs.existsSync(paths.overlay) ? ['Overlay: ' + paths.overlay] : []),
         feedback(r, prev),
       ].join('\n')

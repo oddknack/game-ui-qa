@@ -449,8 +449,53 @@ export async function captureWithBrowser(
           if (r.height <= 112 || r.width / Math.max(1, r.height) >= 1.65) {
             type IconPart = { tag: string; left: number; right: number; cx: number }
             const icons: IconPart[] = []
+            // A compact, evenly spaced row of repeated stars in a nested
+            // wrapper is one rating indicator. Keep overlapping duplicates.
+            const ratings = new Set<Element>()
+            for (const group of btn.querySelectorAll('div,span')) {
+              const members = Array.from(group.children)
+              if (
+                members.length < 2 ||
+                !members.every((el) => el instanceof HTMLImageElement && isVisible(el))
+              )
+                continue
+              const images = members as HTMLImageElement[]
+              if (
+                !images[0].currentSrc ||
+                !images.every((el) => el.currentSrc === images[0].currentSrc)
+              )
+                continue
+              const boxes = images
+                .map((el) => el.getBoundingClientRect())
+                .sort((a, b) => a.left - b.left)
+              const first = boxes[0]
+              if (
+                boxes.every(
+                  (b, i) =>
+                    Math.abs(b.width - first.width) < 1 &&
+                    Math.abs(b.height - first.height) < 1 &&
+                    Math.abs(b.top - first.top) < 1 &&
+                    (!i ||
+                      (b.left >= boxes[i - 1].right - 1 &&
+                        b.left - boxes[i - 1].right <= first.width / 2)),
+                )
+              ) {
+                ratings.add(group)
+              }
+            }
             for (const child of Array.from(btn.querySelectorAll('img, svg'))) {
               if (!isVisible(child)) continue
+              if (child.parentElement && ratings.has(child.parentElement)) {
+                if (child !== child.parentElement.firstElementChild) continue
+                const groupBox = child.parentElement.getBoundingClientRect()
+                icons.push({
+                  tag: 'rating',
+                  left: groupBox.left,
+                  right: groupBox.right,
+                  cx: groupBox.left + groupBox.width / 2,
+                })
+                continue
+              }
               const cr = child.getBoundingClientRect()
               if (cr.width < 8 || cr.height < 8) continue
               if (cr.width >= r.width * 0.82 && cr.height >= r.height * 0.82) continue
