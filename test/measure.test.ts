@@ -20,7 +20,6 @@ import {
 } from '../src/measurement/layout.js'
 import { fixture, samplePlan } from '../src/examples/fixture.js'
 import { feedback } from '../src/reports/report.js'
-import { formatSuiteGalleryHtml } from '../src/reports/gallery.js'
 import { formatSuiteMarkdown } from '../src/automation/suite.js'
 
 const runCli = promisify(execFile)
@@ -464,46 +463,6 @@ test('analyzeComponents handles out-of-bounds and partially clipped DOM boxes wi
   assert.equal(findings[2].status, 'pass')
   assert.equal(findings[2].mean, 0)
   assert.deepEqual(findings[2].box, [160, 160, 40, 40])
-})
-test('formatSuiteGalleryHtml emits escaped offline HTML gallery with filters and relative image links', () => {
-  const html = formatSuiteGalleryHtml(
-    {
-      status: 'fail',
-      total: 2,
-      passed: 1,
-      failed: 1,
-      durationMs: 420,
-      items: [
-        {
-          id: 'home',
-          viewport: [390, 845],
-          status: 'pass',
-          auditStatus: 'pass',
-          mean: 1.82,
-          peak: 15.2,
-          componentsPassed: 7,
-          componentsTotal: 7,
-          renderFile: '/tmp/out/home/render.png',
-          triptychFile: '/tmp/out/home/triptych.png',
-        },
-        {
-          id: 'bad<tag>',
-          viewport: [390, 845],
-          status: 'fail',
-          auditStatus: 'fail',
-          auditIssues: 1,
-          error: 'boom <script>',
-          renderFile: '/tmp/out/bad/render.png',
-        },
-      ],
-    },
-    '/tmp/out',
-  )
-  assert.match(html, /home\/triptych\.png/)
-  assert.match(html, /bad\/render\.png/)
-  assert.match(html, /bad&lt;tag&gt;/)
-  assert.ok(!html.includes('boom <script>'))
-  assert.match(html, /data-filter="fail"/)
 })
 test('detectBakedTextLeaks ignores smooth gradients and flags sharp baked letter strokes', () => {
   const W = 240,

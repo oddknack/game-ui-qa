@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Agent guide](AGENTS.md) · [CLI and job reference](docs/reference.md)
 
-[v0.8.0](docs/releases/v0.8.0.md) · For live screens, use [reproducible frames](#reproducible-game-frames) with the CLI. [Game UI Compiler v0.3.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.3.0) can drive the suite, mount generated layers through a project adapter and rerun failed checks.
+[v0.9.0](docs/releases/v0.9.0.md) · For live screens, use [reproducible frames](#reproducible-game-frames) with the CLI. [Game UI Compiler v0.4.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.4.0) can drive the suite, mount generated layers through a project adapter and rerun failed checks.
 
 [![CI and release](https://github.com/oddknack/game-ui-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/oddknack/game-ui-qa/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/oddknack/game-ui-qa)](https://github.com/oddknack/game-ui-qa/releases)
@@ -31,13 +31,13 @@ bun run qa scan reference.png render.png report-001
 bun run qa check rules.json render.png
 ```
 
-| Command   | Result                                                                                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `scan`    | Whole-frame or masked (`--roi`/`--ignore`/`--ignore-selectors`/`--shift`/`--align-search`) error, heatmap, triptych, JSON & Markdown                         |
-| `check`   | Saved circle, concentric, region pixel or aspect checks with optional DOM selector binding and overlay PNG                                                   |
-| `capture` | Isolated Chromium screenshot(s) (`--storage`, `--click`, `--timeout-ms`, `--dpr`, `--viewports`, `--audit` + broken-image detection)                         |
-| `suite`   | Single-browser multi-screen QA runner driven by a JSON manifest, outputting `summary.json`, `summary.md`, interactive `gallery.html`, triptychs and overlays |
-| `loop`    | Fresh render, independent scoring, round-to-round delta, optional repair command and final verification                                                      |
+| Command   | Result                                                                                                                               |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `scan`    | Whole-frame or masked (`--roi`/`--ignore`/`--ignore-selectors`/`--shift`/`--align-search`) error, heatmap, triptych, JSON & Markdown |
+| `check`   | Saved circle, concentric, region pixel or aspect checks with optional DOM selector binding and overlay PNG                           |
+| `capture` | Isolated Chromium screenshot(s) (`--storage`, `--click`, `--timeout-ms`, `--dpr`, `--viewports`, `--audit` + broken-image detection) |
+| `suite`   | Single-browser multi-screen QA runner driven by a JSON manifest, outputting `summary.json`, `summary.md`, triptychs and overlays     |
+| `loop`    | Fresh render, independent scoring, round-to-round delta, optional repair command and final verification                              |
 
 Exit codes are **0** for success, **1** for a mismatch or unresolved review, and **2** for an operational error. Add `--strict` to `scan` to require equal dimensions and zero visible pixel differences. See [measurement details](docs/reference.md) for defaults and limitations.
 
@@ -71,7 +71,7 @@ Open `details.png` to locate missing signal in cyan and extra signal in red. Ins
 
 Contour feedback includes detected edge bounds and center drift within the crop. Use an isolated icon crop to distinguish a size mismatch from a placement error.
 
-Open the suite gallery to filter for screens without a full score. Expand a card to inspect failed checks, error contributions and available movement hints.
+Read `summary.json` for per-screen results and use `triage --json` to prioritize failures.
 
 ## Find the most costly differences
 

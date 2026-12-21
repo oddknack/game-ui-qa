@@ -2,7 +2,7 @@
 
 [English](README.md) · [Agent 操作手册](AGENTS.md) · [命令与配置](docs/reference.md)
 
-[v0.8.0](docs/releases/v0.8.0.md) · 动态页面可用 CLI [定帧采样](#动态页面定帧)。[Game UI Compiler v0.3.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.3.0) 可以调用批量验收，通过项目适配器挂载图层并复测失败项。
+[v0.9.0](docs/releases/v0.9.0.md) · 动态页面可用 CLI [定帧采样](#动态页面定帧)。[Game UI Compiler v0.4.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.4.0) 可以调用批量验收，通过项目适配器挂载图层并复测失败项。
 
 输入设计稿和实际运行截图，自动找出差异最大的区域，输出热图、坐标和修复单。适用于游戏 HUD、网页、原生应用截图和其他静态渲染结果。
 
@@ -32,7 +32,7 @@ bun run qa check rules.json render.png
 | `scan`    | 整图或局部掩码（`--roi`/`--ignore`/`--ignore-selectors`/`--shift`/`--align-search`）比对，输出热图、三联图、JSON 与简报 |
 | `check`   | 圆形、同心度、像素或宽高比规则检查，支持 `--dom` 选择器绑定与 `--overlay` 标注叠图                                      |
 | `capture` | 隔离截屏（自动浏览器回退、`--storage`、`--click`、`--timeout-ms`、`--dpr`、`--viewports`、`--audit` 含坏图与报错体检）  |
-| `suite`   | 单浏览器批量跑完整多屏清单，一次输出 `summary.json`、`summary.md` 总分板、交互式 `gallery.html` 画廊与各屏三联对比图    |
+| `suite`   | 单浏览器批量跑完整多屏清单，一次输出 `summary.json`、`summary.md` 总分板与各屏三联对比图                                |
 | `loop`    | 重新渲染、独立评分、轮次变化对比、可选的 AI 修复和最终功能验证                                                          |
 
 退出码 **0** 表示通过，**1** 表示不匹配或需要复查，**2** 表示输入或执行错误。给 `scan` 加上 `--strict` 可要求尺寸相同、可见像素差异为零。默认门槛为整图平均差 2%、最差局部 12%、画幅偏差 0.5%，可按项目调整。
@@ -69,7 +69,7 @@ bun run qa scan reference.png actual.png report-detail --rules examples/details.
 
 轮廓反馈会列出检测区域内的边缘范围和中心偏移。给图标单独划框，有助于区分素材缩放错误与位置偏移。
 
-在批量结果页可筛选没有整图分数的页面。展开卡片可查看未通过项、误差贡献和可用的位移建议。
+从 `summary.json` 读取每屏结果，用 `triage --json` 获取修复队列。
 
 ## 排出修复顺序
 
