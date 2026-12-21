@@ -337,7 +337,7 @@ export function analyzeDetail(ref: Raster, actual: Raster, q: Rule, box: Box): F
 }
 
 // Project a diagnostic map onto the reference lattice. Do not paint over the
-// source rasters. Later checks own overlapping regions, as in the viewer.
+// source rasters. Later checks own overlapping regions.
 export function renderDetailMap(ref: Raster, actual: Raster, findings: Finding[]): Raster {
   const { width, height } = ref
   const data = new Uint8ClampedArray(width * height * 4)

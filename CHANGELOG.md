@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.8.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.8.0) · 2026-12-21
+
+- Game UI QA now ships as an agent CLI. The standalone image viewer has been removed. Automated Chromium capture, JSON results, repair feedback and suite reports remain available.
+
 ## [0.7.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.7.0) · 2026-12-21
 
 - Move builds, tests and packaging to Bun 1.5.0+.

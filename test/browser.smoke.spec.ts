@@ -4,58 +4,10 @@ import fs from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { chromium } from 'playwright'
-import { fixture } from '../src/examples/fixture.js'
-import { capture, captureBatch, resolveChromiumPath } from '../src/capture/capture.js'
-import { decode, saveImage } from '../src/shared/images.js'
+import { capture, captureBatch } from '../src/capture/capture.js'
+import { decode } from '../src/shared/images.js'
 import { runSuite } from '../src/automation/suite.js'
 
-test('offline viewer opens, detects a stretched ring and compares two local files', async (t) => {
-  const dir = await fs.mkdtemp(path.join(tmpdir(), 'offline-'))
-  t.after(() => fs.rm(dir, { recursive: true, force: true }))
-  const browser = await chromium.launch({ executablePath: resolveChromiumPath() })
-  t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1400, height: 960 } })
-  page.setDefaultTimeout(5000)
-  const errors: string[] = []
-  page.on('pageerror', (err) => errors.push(err.message))
-  page.on('request', (req) => {
-    if (req.url().startsWith('http')) errors.push('Unexpected network request')
-  })
-  await page.goto(pathToFileURL(path.resolve('dist/game-ui-qa.html')).href)
-  await page.getByText('1 / 2 Pass').waitFor()
-  if (process.env.UPDATE_PREVIEW)
-    await page.screenshot({ path: 'docs/preview.png', fullPage: true })
-  await page.click('#source')
-  assert.match(await page.innerText('#count'), /2 \/ 2/)
-  const target = path.join(dir, 'reference.png'),
-    render = path.join(dir, 'actual.png')
-  await saveImage(target, fixture(false))
-  await saveImage(render, fixture(true))
-  await page.setInputFiles('#pairInput', [target, render])
-  await page.locator('#automatic .fail').waitFor()
-  for (const kind of ['contour', 'font-weight', 'highlight']) {
-    await page.click('#new')
-    await page.selectOption('#kind', kind)
-    for (const [i, value] of ['320', '35', '330', '350'].entries())
-      await page.locator('#coords input').nth(i).fill(value)
-    await page.click('#apply')
-    await page.locator('#results .result').last().waitFor()
-    assert.equal(await page.innerText('#message'), '')
-  }
-  assert.match(await page.innerText('#results'), /reference edges/i)
-  assert.match(await page.innerText('#results'), /stroke estimate|ink contrast|rendered lettering/i)
-  assert.match(await page.innerText('#results'), /highlight/i)
-  await page.click('#strict')
-  await page.click('[data-mode=mix]')
-  await page.setInputFiles('#picker', target)
-  await page.locator('#automatic .pass').waitFor()
-  await page.setViewportSize({ width: 375, height: 667 })
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375)
-  assert.equal(await page.innerText('#message'), '')
-  assert.deepEqual(errors, [])
-})
 test('capture waits for ready selector and refuses to overwrite', async (t) => {
   const server = createServer((_, res) => {
     res.setHeader('Content-Type', 'text/html')
@@ -581,7 +533,7 @@ test('a frame pins time, seeded randomness, CSS, input and scaled badge measurem
   const server = createServer((_req, res) => {
     res.setHeader('Content-Type', 'text/html')
     res.end(`<style>@keyframes slide{to{left:120px}} #pill{display:inline-block;position:relative;left:0;animation:slide 1s linear infinite;padding:6px 24px;border:2px solid;transform:scale(.5);font:24px sans-serif}</style>
- <button style="width:84px;height:52px" onclick="document.body.dataset.clicked='yes'">Start</button>
+ <button style="appearance:none;background:#eee;color:black;border:1px solid;width:84px;height:52px" onclick="document.body.dataset.clicked='yes'">Start</button>
  <div id="pill">Daily seed</div><output></output>
  <script>const n=Math.random();setInterval(()=>document.querySelector('output').textContent=Date.now()+' '+n,16)</script>`)
   })
@@ -610,7 +562,17 @@ test('a frame pins time, seeded randomness, CSS, input and scaled badge measurem
     return fs.readFile(file)
   }
   const reference = await run(42, 240, 0)
-  assert.deepEqual(await run(42, 240, 1), reference)
+  const repeat = await run(42, 240, 1)
+  if (!repeat.equals(reference)) {
+    const [a, b] = await Promise.all(['0.png', '1.png'].map((f) => decode(path.join(dir, f))))
+    const i = a.data.findIndex((value, j) => value !== b.data[j])
+    assert.fail(
+      'Pinned frame differs at pixel ' +
+        (Math.floor(i / 4) % 390) +
+        ', ' +
+        Math.floor(i / (4 * 390)),
+    )
+  }
   assert.notDeepEqual(await run(43, 240, 2), reference)
   assert.notDeepEqual(await run(42, 480, 3), reference)
   const left = async (index: number) =>

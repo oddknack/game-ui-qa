@@ -1,8 +1,8 @@
 # Game UI QA
 
-[简体中文](README.zh-CN.md) · [Download the offline viewer](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html) · [Agent guide](AGENTS.md) · [CLI and job reference](docs/reference.md)
+[简体中文](README.zh-CN.md) · [Agent guide](AGENTS.md) · [CLI and job reference](docs/reference.md)
 
-[v0.7.0](docs/releases/v0.7.0.md) · For live screens, use [reproducible frames](#reproducible-game-frames) with the CLI. [Game UI Compiler v0.3.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.3.0) can drive the suite, mount generated layers through a project adapter and rerun failed checks.
+[v0.8.0](docs/releases/v0.8.0.md) · For live screens, use [reproducible frames](#reproducible-game-frames) with the CLI. [Game UI Compiler v0.3.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.3.0) can drive the suite, mount generated layers through a project adapter and rerun failed checks.
 
 [![CI and release](https://github.com/oddknack/game-ui-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/oddknack/game-ui-qa/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/oddknack/game-ui-qa)](https://github.com/oddknack/game-ui-qa/releases)
@@ -10,20 +10,7 @@
 
 Compare a reference image with a real render, locate the largest differences, and give a coding agent a measurable repair task. Works with game HUDs, websites, native screenshots, and other static renders.
 
-A circular button can sit inside a distorted background. Checking only the button's CSS width and height misses that bug. The included calibration scene measures both edges independently.
-
-![The offline viewer measures a 232 by 324 outer ring and a circular 164 by 164 button.](docs/preview.png)
-
-This checkout uses Bun. For a tagged archive follow the setup instructions shipped with that version.
-
-## Try it without installing anything
-
-1. Download [game-ui-qa.html](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html) and open it in a modern desktop browser. The standalone file processes images locally.
-2. Choose **Compare two images**. Check which file is the reference. Swap them if needed.
-3. Inspect the heatmap and overlay. Export **Report** for automation or **Handoff** for a reviewer.
-4. Optionally, draw a box around a full circular edge, name it, and save the rules. For an aspect check, use **Remap** to mark the corresponding component in the render.
-
-With only one screenshot, circle checks can still find distortion. A second image is needed to measure visual differences against a target. The viewer never executes commands or calls a model.
+Agents run the CLI, read `summary.json` and `feedback.md`, then rerun the failed checks after each repair.
 
 ## Use the CLI
 
@@ -72,7 +59,7 @@ For automatic retries, set `requireAudit: true` and optionally provide a `layout
 
 ## Check icons, lettering and highlights
 
-Copy [the example plan](examples/details.json). Set its size to the exact reference dimensions and draw boxes around an icon, a single text run and a reflective edge. The offline viewer also lets you draw these regions.
+Copy [the example plan](examples/details.json). Set its size to the exact reference dimensions and draw boxes around an icon, a single text run and a reflective edge.
 
 ```sh
 bun run qa scan reference.png actual.png report-detail --rules examples/details.json
@@ -127,9 +114,9 @@ bun run verify
 bun run demo
 ```
 
-Application code, build scripts, packaging and tests use strict TypeScript. Run `bun run package:release` from a clean Git checkout after building to create the ZIP, HTML and SHA256SUMS locally. Packaging uses Git, zip and unzip.
+Application code, build scripts, packaging and tests use strict TypeScript. Run `bun run package:release` from a clean Git checkout after building to create the ZIP and SHA256SUMS locally. Packaging uses Git, zip and unzip.
 
-The TypeScript core is shared by the viewer and CLI. A single-file HTML build is written to `dist/game-ui-qa.html`. See [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) and [MIT license](LICENSE).
+See [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) and [MIT license](LICENSE).
 
 ### Freeze game captures
 
@@ -171,4 +158,4 @@ Use the same unsigned 32-bit Math.random seed, save, timezone, viewport, browser
 
 ## Source layout
 
-Group capture, pixel comparison, geometry checks, reports and automation by feature. Keep the offline viewer and CLI entry points stable.
+Group capture, pixel comparison, geometry checks, reports and automation by feature.

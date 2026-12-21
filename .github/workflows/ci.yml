@@ -78,4 +78,4 @@ jobs:
           if [[ -s notes.md ]]; then
             args+=(--notes "$(cat notes.md)")
           fi
-          gh release create "$GITHUB_REF_NAME" game-ui-qa.html "game-ui-qa-$GITHUB_REF_NAME.zip" SHA256SUMS "${args[@]}"
+          gh release create "$GITHUB_REF_NAME" "game-ui-qa-$GITHUB_REF_NAME.zip" SHA256SUMS "${args[@]}"

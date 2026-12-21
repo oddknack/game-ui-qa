@@ -11,14 +11,13 @@ if (process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REF_NAME !== tag
   throw Error('Tag must match ' + tag)
 const name = 'game-ui-qa-' + tag
 const zip = name + '.zip'
-const viewer = 'game-ui-qa.html'
 const temp = await mkdtemp(join(tmpdir(), 'game-ui-qa-'))
 const digest = async (file: string) =>
   createHash('sha256')
     .update(await readFile(file))
     .digest('hex')
 try {
-  // Keep all tracked sources while adding only the public entry points from dist.
+  // Keep all tracked sources while adding only the CLI from dist.
   const archive = join(temp, zip)
   execFileSync('git', [
     'archive',
@@ -27,25 +26,21 @@ try {
     '--prefix=' + name + '/',
     '--output=' + archive,
   ])
-  const entries = [viewer, 'cli/index.js']
+  const cli = name + '/dist/cli/index.js'
   await mkdir(join(temp, name, 'dist', 'cli'), { recursive: true })
-  for (const file of entries) await copyFile(join('dist', file), join(temp, name, 'dist', file))
-  execFileSync('zip', ['-q', archive, ...entries.map((f) => name + '/dist/' + f)], { cwd: temp })
+  await copyFile('dist/cli/index.js', join(temp, cli))
+  execFileSync('zip', ['-q', archive, cli], { cwd: temp })
   execFileSync('unzip', ['-tq', archive])
-  const files = [viewer, zip]
-  await copyFile(join('dist', viewer), join(temp, viewer))
+  const entries = execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' }).split('\n')
+  if (!entries.includes(cli) || entries.some((file) => file.endsWith('.html')))
+    throw Error('Expected CLI-only archive')
   await mkdir('artifacts', { recursive: true })
-  const sums: string[] = []
-  for (const file of files) {
-    const source = join(temp, file),
-      dest = join('artifacts', file)
-    const expected = await digest(source)
-    await copyFile(source, dest)
-    if ((await digest(dest)) !== expected) throw Error('Checksum mismatch: ' + file)
-    sums.push(expected + '  ' + file)
-  }
-  await writeFile('artifacts/SHA256SUMS', sums.join('\n') + '\n')
-  console.log('Verified', ...files)
+  const dest = join('artifacts', zip)
+  const expected = await digest(archive)
+  await copyFile(archive, dest)
+  if ((await digest(dest)) !== expected) throw Error('Checksum mismatch: ' + zip)
+  await writeFile('artifacts/SHA256SUMS', expected + '  ' + zip + '\n')
+  console.log('Verified', zip)
 } finally {
   await rm(temp, { recursive: true, force: true })
 }
