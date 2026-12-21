@@ -613,4 +613,9 @@ test('a frame pins time, seeded randomness, CSS, input and scaled badge measurem
   assert.deepEqual(await run(42, 240, 1), reference)
   assert.notDeepEqual(await run(43, 240, 2), reference)
   assert.notDeepEqual(await run(42, 480, 3), reference)
+  const left = async (index: number) =>
+    JSON.parse(await fs.readFile(path.join(dir, index + '.png.json'), 'utf8')).elements['#pill']
+      .box[0]
+  assert.equal(await left(0), await left(1))
+  assert.ok(Math.abs((await left(3)) - (await left(0)) - 28.8) < 1)
 })

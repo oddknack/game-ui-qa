@@ -250,7 +250,7 @@ export async function captureWithBrowser(
         if (waitMs) await page.waitForTimeout(waitMs)
         await waitForAssets(timeoutMs)
         if (frame.advanceMs) await deadline(page.clock.runFor(frame.advanceMs), timeoutMs)
-        await pauseAnimations(page, frame.advanceMs)
+        await deadline(pauseAnimations(page, frame.advanceMs), timeoutMs)
       }
       if (selector)
         await page.locator(selector).first().waitFor({ state: 'visible', timeout: timeoutMs })

@@ -36,11 +36,12 @@ export async function setFrameClock(page: Page, frame: Frame) {
 }
 
 export async function pauseAnimations(page: Page, elapsed: number) {
-  await page.evaluate((ms) => {
-    for (const anim of document.getAnimations()) {
-      anim.pause()
-      anim.currentTime = ms
-    }
+  await page.evaluate(async (ms) => {
+    const animations = document.getAnimations()
+    for (const anim of animations) anim.pause()
+    // CSS pauses finish on a rendering tick, independently of the virtual JS clock.
+    await Promise.all(animations.map((anim) => anim.ready))
+    for (const anim of animations) anim.currentTime = ms
   }, elapsed)
 }
 
