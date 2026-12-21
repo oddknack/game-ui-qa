@@ -1,6 +1,6 @@
 {
   "name": "game-ui-qa",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "CLI for automated screenshot comparison, shape checks and bounded visual repair loops.",
   "license": "MIT",

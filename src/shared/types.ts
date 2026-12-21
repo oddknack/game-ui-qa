@@ -363,6 +363,5 @@ export interface SuiteSummary {
   passed: number
   failed: number
   durationMs: number
-  galleryFile?: string
   items: SuiteItemResult[]
 }

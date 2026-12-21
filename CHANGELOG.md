@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.9.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.9.0) · 2026-12-21
+
+- Suite runs no longer generate an interactive gallery or include `galleryFile` in the summary. Use `summary.json`, `summary.md` and per-screen evidence for automated triage.
+
 ## [0.8.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.8.0) · 2026-12-21
 
 - Game UI QA now ships as an agent CLI. The standalone image viewer has been removed. Automated Chromium capture, JSON results, repair feedback and suite reports remain available.
