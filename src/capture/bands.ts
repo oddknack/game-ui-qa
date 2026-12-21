@@ -1,5 +1,5 @@
-import { pixelDifference } from './difference.js'
-import type { Raster } from './types.js'
+import { pixelDifference } from '../comparison/difference.js'
+import type { Raster } from '../shared/types.js'
 
 // For screens expected to fill the viewport. Look for quiet margins on both
 // sides of an image that lead to a sudden transition at matching distances.

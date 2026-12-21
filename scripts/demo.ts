@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { fixture, samplePlan } from '../src/core/fixture.js'
-import { saveImage } from '../src/cli/images.js'
-import { loop, type Job } from '../src/cli/loop.js'
+import { fixture, samplePlan } from '../src/examples/fixture.js'
+import { saveImage } from '../src/shared/images.js'
+import { loop, type Job } from '../src/automation/loop.js'
 
 // This local test adapter never calls a model or edits a real project.
 const [mode, file] = process.argv.slice(2)
@@ -11,7 +11,7 @@ if (mode === 'capture') {
   const state = await fs.readFile('layout.txt', 'utf8')
   await saveImage(file, fixture(state === 'stretched'))
 } else if (mode === 'repair') {
-  const report: Pick<import('../src/core/types.js').Report, 'status'> = JSON.parse(
+  const report: Pick<import('../src/shared/types.js').Report, 'status'> = JSON.parse(
     await fs.readFile(file, 'utf8'),
   )
   if (report.status !== 'fail') throw Error('Unexpected repair')

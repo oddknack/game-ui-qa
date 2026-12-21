@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { scan } from '../src/core/scan.js'
-import type { Raster, ScreenLayout } from '../src/core/types.js'
+import { scan } from '../src/comparison/scan.js'
+import type { Raster, ScreenLayout } from '../src/shared/types.js'
 const layout: ScreenLayout = {
   id: 'sample',
   designSize: [8, 4],

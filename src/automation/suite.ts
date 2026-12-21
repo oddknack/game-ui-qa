@@ -1,4 +1,4 @@
-import { validateFrame } from './frame.js'
+import { validateFrame } from '../capture/frame.js'
 import { createHash } from 'node:crypto'
 import { chromium } from 'playwright'
 import fs from 'node:fs/promises'
@@ -12,19 +12,19 @@ import type {
   SuiteManifest,
   SuiteScreen,
   SuiteSummary,
-} from '../core/types.js'
-import { analyze, resolvePlanSelectors } from '../core/regions.js'
-import { renderCirclesOverlay } from '../core/overlay.js'
-import { validateLayout, validateLayoutSchema } from '../core/layout.js'
+} from '../shared/types.js'
+import { analyze, resolvePlanSelectors } from '../measurement/regions.js'
+import { renderCirclesOverlay } from '../reports/overlay.js'
+import { validateLayout, validateLayoutSchema } from '../measurement/layout.js'
 import {
   captureWithBrowser,
   resolveChromiumPath,
   validateUrl,
   validateViewport,
-} from './capture.js'
-import { decode, saveImage } from './images.js'
-import { formatSuiteGalleryHtml } from './gallery.js'
-import { inspect } from './report.js'
+} from '../capture/capture.js'
+import { decode, saveImage } from '../shared/images.js'
+import { formatSuiteGalleryHtml } from '../reports/gallery.js'
+import { inspect } from '../reports/report.js'
 
 const SAFE_ID = /^[A-Za-z0-9._-]{1,80}$/
 

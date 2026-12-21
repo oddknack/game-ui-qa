@@ -2,9 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { validateLayoutSchema } from '../core/layout.js'
-import { inspect, feedback } from './report.js'
-import type { DomSnapshot, Options, Report } from '../core/types.js'
+import { validateLayoutSchema } from '../measurement/layout.js'
+import { inspect, feedback } from '../reports/report.js'
+import type { DomSnapshot, Options, Report } from '../shared/types.js'
 
 type Command = string[]
 export interface Job {

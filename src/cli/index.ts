@@ -1,18 +1,22 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { inspect, feedback } from './report.js'
-import { analyze, resolvePlanSelectors } from '../core/regions.js'
-import { STRICT } from '../core/scan.js'
-import { renderCirclesOverlay } from '../core/overlay.js'
-import { buildLayoutFromDom, renderLayoutOverlay, validateLayoutSchema } from '../core/layout.js'
-import type { Box, DomSnapshot, Options, ScreenLayout, Size } from '../core/types.js'
-import { decode, saveImage } from './images.js'
-import { loop } from './loop.js'
-import { capture, captureBatch, type CaptureOptions } from './capture.js'
-import { formatTriage, triage } from './triage.js'
-import { formatSuiteMarkdown, runSuite } from './suite.js'
+import { inspect, feedback } from '../reports/report.js'
+import { analyze, resolvePlanSelectors } from '../measurement/regions.js'
+import { STRICT } from '../comparison/scan.js'
+import { renderCirclesOverlay } from '../reports/overlay.js'
+import {
+  buildLayoutFromDom,
+  renderLayoutOverlay,
+  validateLayoutSchema,
+} from '../measurement/layout.js'
+import type { Box, DomSnapshot, Options, ScreenLayout, Size } from '../shared/types.js'
+import { decode, saveImage } from '../shared/images.js'
+import { loop } from '../automation/loop.js'
+import { capture, captureBatch, type CaptureOptions } from '../capture/capture.js'
+import { formatTriage, triage } from '../reports/triage.js'
+import { formatSuiteMarkdown, runSuite } from '../automation/suite.js'
 
 const help = `game-ui-qa
   scan <reference> <render> <directory> [--strict | options.json]

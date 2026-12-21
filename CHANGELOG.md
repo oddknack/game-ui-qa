@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.7.0) · 2026-12-21
+
+- Move builds, tests and packaging to Bun 1.5.0+.
+- Group capture, pixel comparison, geometry checks, reports and automation by feature. Keep the offline viewer and CLI entry points stable.
+
 ## [0.6.0](https://github.com/oddknack/game-ui-qa/releases/tag/v0.6.0) · 2026-12-19
 
 - Capture live suites with UTC clocks, seeded randomness, timed input and frame receipts. Account for scaled padding and subpixel separators during DOM audits.

@@ -10,7 +10,7 @@
     "noUnusedParameters": true,
     "noEmitOnError": true,
     "verbatimModuleSyntax": true,
-    "types": ["node"],
+    "types": ["bun"],
     "skipLibCheck": true
   },
   "include": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"]

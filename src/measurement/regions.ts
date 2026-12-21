@@ -9,9 +9,9 @@ import type {
   DomSnapshot,
   PseudoKind,
   Size,
-} from '../core/types.js'
+} from '../shared/types.js'
 import { analyzeDetail } from './details.js'
-import { pixelDifference } from './difference.js'
+import { pixelDifference } from '../comparison/difference.js'
 const round = (n: number) => Math.round(n * 100) / 100
 const angles = Array.from({ length: 120 }, (_, i) => [
   Math.cos((i * Math.PI) / 60),

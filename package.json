@@ -1,27 +1,27 @@
 {
   "name": "game-ui-qa",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Offline screenshot comparison, shape checks and bounded visual repair loops.",
   "license": "MIT",
   "repository": "github:oddknack/game-ui-qa",
   "type": "module",
   "engines": {
-    "node": ">=22.13.0"
+    "bun": ">=1.5.0"
   },
   "bin": {
     "game-ui-qa": "./dist/cli/index.js"
   },
   "scripts": {
-    "build": "tsc && node .build/scripts/build.js",
-    "format": "prettier --write .",
-    "check": "tsc && prettier --check . && node .build/scripts/check.js",
-    "test": "node --test .build/test/*.test.js",
-    "test:browser": "node --test .build/test/browser.smoke.js",
-    "demo": "node .build/scripts/demo.js",
-    "qa": "node dist/cli/index.js",
-    "verify": "pnpm check && pnpm build && pnpm test && pnpm test:browser",
-    "package:release": "node .build/scripts/package.js"
+    "build": "bun scripts/build.ts",
+    "check": "bun --bun tsc --noEmit && bun --bun prettier --check . && bun scripts/check.ts",
+    "format": "bun --bun prettier --write .",
+    "test": "bun test --timeout 30000 ./test/*.test.ts",
+    "verify": "bun run check && bun run build && bun run test && bun run test:browser",
+    "demo": "bun scripts/demo.ts",
+    "package:release": "bun scripts/package.ts",
+    "qa": "bun dist/cli/index.js",
+    "test:browser": "bun test --timeout 60000 ./test/browser.smoke.spec.ts"
   },
   "dependencies": {
     "playwright": "1.66.1",
@@ -29,9 +29,9 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "esbuild": "0.28.2",
     "prettier": "3.10.3",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "@types/bun": "1.5.0"
   },
-  "packageManager": "pnpm@11.5.1"
+  "packageManager": "bun@1.5.0"
 }

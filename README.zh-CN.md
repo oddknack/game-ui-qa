@@ -2,13 +2,15 @@
 
 [English](README.md) · [下载离线工具](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html) · [Agent 操作手册](AGENTS.md) · [命令与配置](docs/reference.md)
 
-[v0.6.0](docs/releases/v0.6.0.md) · 动态页面可用 CLI [定帧采样](#动态页面定帧)。[Game UI Compiler v0.2.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.2.0) 可以调用批量验收，通过项目适配器挂载图层并复测失败项。
+[v0.7.0](docs/releases/v0.7.0.md) · 动态页面可用 CLI [定帧采样](#动态页面定帧)。[Game UI Compiler v0.3.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.3.0) 可以调用批量验收，通过项目适配器挂载图层并复测失败项。
 
 输入设计稿和实际运行截图，自动找出差异最大的区域，输出热图、坐标和修复单。适用于游戏 HUD、网页、原生应用截图和其他静态渲染结果。
 
 例如，按钮自身可能是正圆，但控制台底图被拉伸，按钮外圈就会变成椭圆。下面的示例将两层分开检测。外圈约为 232 × 324 像素，内键为 164 × 164 像素。
 
 ![离线工具分别检测变形外圈和圆形内键](docs/preview.png)
+
+当前源码使用 Bun。已发布的历史压缩包请按对应版本内的说明运行。
 
 ## 无需安装，直接看图
 
@@ -22,21 +24,21 @@
 
 ## 命令行与自动复测
 
-使用 Node.js 22.13 或更高版本和 pnpm 11.5.1。命令行支持静态 PNG、JPEG、WebP。仅网页截图和浏览器测试需要 Chromium。
+使用 Bun 1.5.0 或更高版本。命令行支持静态 PNG、JPEG、WebP。仅网页截图和浏览器测试需要 Chromium。
 
 ```sh
 git clone https://github.com/oddknack/game-ui-qa.git
 cd game-ui-qa
-pnpm install --frozen-lockfile
-pnpm build
-pnpm demo
+bun install --frozen-lockfile
+bun run build
+bun run demo
 ```
 
 演示会在 `runs/` 下创建独立样例。第一次检测外圈变形，样例脚本调整布局，再次渲染通过。演示不需要 AI 账号。
 
 ```sh
-pnpm qa scan reference.png render.png report-001
-pnpm qa check rules.json render.png
+bun run qa scan reference.png render.png report-001
+bun run qa check rules.json render.png
 ```
 
 | 命令      | 用途                                                                                                                    |
@@ -54,9 +56,9 @@ pnpm qa check rules.json render.png
 ## 检查细接缝和控件裁切
 
 ```sh
-pnpm qa capture http://127.0.0.1:5173/ 390 844 screen.png '#dialog' \
+bun run qa capture http://127.0.0.1:5173/ 390 844 screen.png '#dialog' \
   --selectors '#icon,#close' --min-visible 0.95 --audit
-pnpm qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,3
+bun run qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,3
 ```
 
 把示例选择器与选区换成目标界面的值。第一条命令要求每个控件经过视口、父级容器裁切后至少保留 95% 的面积。它检查几何边界，无法识别遮挡按钮的不透明浮层。第二条命令检查原稿和截图之间新增的直线边界，示例要求连续至少 70 像素，且每处对比度至少多出 3/255。两图必须同尺寸，建议选择天空、面板等稳定区域。边框位移也会触发，请按 `feedback.md` 的坐标复查。
@@ -70,7 +72,7 @@ pnpm qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,3
 复制[规则示例](examples/details.json)，按参考图的真实像素尺寸填写 `size`，分别框选图标、单行文字与反光边缘，也可在离线查看器中框选。
 
 ```sh
-pnpm qa scan reference.png actual.png report-detail --rules examples/details.json
+bun run qa scan reference.png actual.png report-detail --rules examples/details.json
 ```
 
 在教学条的布局元素上写入 `"avoidOverlapWith": ["action"]` 可防止它与同一布局中 ID 为 `action` 的按钮重叠。[空间检查](docs/reference.md#reserved-space)
@@ -105,9 +107,9 @@ game-ui-qa triage runs/after/summary.json --baseline runs/before/summary.json --
 ## 让 AI 自动修复
 
 ```sh
-pnpm exec playwright install chromium
-pnpm qa capture http://127.0.0.1:5173/ 390 844 actual.png '[data-qa-ready]'
-pnpm qa loop examples/job.json
+bun --bun playwright install chromium
+bun run qa capture http://127.0.0.1:5173/ 390 844 actual.png '[data-qa-ready]'
+bun run qa loop examples/job.json
 ```
 
 先将参考图放到 `examples/reference.png`，自行启动本机预览，并调整 [示例配置](examples/job.json) 里的地址、尺寸和就绪选择器。只有目标页面准备好后，就绪元素才应可见。其他引擎只需提供能生成新 PNG 的渲染命令。
@@ -119,12 +121,12 @@ pnpm qa loop examples/job.json
 ## 参与开发
 
 ```sh
-pnpm exec playwright install chromium
-pnpm verify
-pnpm demo
+bun --bun playwright install chromium
+bun run verify
+bun run demo
 ```
 
-应用、构建脚本、打包器和测试统一使用严格模式的 TypeScript。在干净的 Git 仓库中构建后，运行 `pnpm package:release` 可在本地生成 ZIP、HTML 和 SHA256SUMS。打包依赖 Git、zip 和 unzip。
+应用、构建脚本、打包器和测试统一使用严格模式的 TypeScript。在干净的 Git 仓库中构建后，运行 `bun run package:release` 可在本地生成 ZIP、HTML 和 SHA256SUMS。打包依赖 Git、zip 和 unzip。
 
 浏览器与命令行共享 TypeScript 核心，构建后的离线页面位于 `dist/game-ui-qa.html`。参阅[贡献指南](CONTRIBUTING.md)、[安全说明](SECURITY.md)与 [MIT 许可证](LICENSE)。
 
@@ -161,3 +163,7 @@ pnpm demo
 页面以暂停的 UTC 时钟启动。可选的 boot 元素需要在没有定时器推进时就能挂载。每次点击前推进 stepMs（默认 0）。移开鼠标并按实际时间等待素材，再推进 advanceMs。两项均允许 0 到 30000 毫秒。CSS 和 Web Animations 停在 advanceMs，最终 ready 元素此时必须可见。摘要保留定帧参数，DOM 快照包含绘制样式。
 
 对照与实测应使用同一份存档、32 位无符号 Math.random 种子、视口、字体和浏览器。网络、工作线程、视频和 GPU 仍可能产生波动。冻结参考前请复测。同帧通过仅覆盖所测时刻，需另测动画流畅度与交互。
+
+## 源码结构
+
+按采集、像素对比、几何校验、报告和自动化流程组织源码，保留离线查看器和命令行入口。

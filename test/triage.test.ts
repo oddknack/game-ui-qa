@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatTriage, triage } from '../src/cli/triage.js'
-import type { SuiteItemResult, SuiteSummary } from '../src/core/types.js'
+import { formatTriage, triage } from '../src/reports/triage.js'
+import type { SuiteItemResult, SuiteSummary } from '../src/shared/types.js'
 
 function summary(...items: SuiteItemResult[]): SuiteSummary {
   const passed = items.filter((x) => x.status === 'pass').length
@@ -104,7 +104,7 @@ test('repeated baseline range contextualizes fluctuations without hiding a goal 
 })
 
 test('gallery distinguishes unscored screens and escapes failure labels and selectors', async () => {
-  const { formatSuiteGalleryHtml } = await import('../src/cli/gallery.js')
+  const { formatSuiteGalleryHtml } = await import('../src/reports/gallery.js')
   const html = formatSuiteGalleryHtml(
     summary(
       {

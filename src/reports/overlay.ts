@@ -1,4 +1,4 @@
-import type { Box, Finding, Fit, Raster } from './types.js'
+import type { Box, Finding, Fit, Raster } from '../shared/types.js'
 
 function putPixel(
   data: Uint8ClampedArray,

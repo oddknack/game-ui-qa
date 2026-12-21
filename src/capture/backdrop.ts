@@ -1,4 +1,4 @@
-import type { Box, DomAuditIssue, Raster } from './types.js'
+import type { Box, DomAuditIssue, Raster } from '../shared/types.js'
 
 export interface TextSlotSample {
   selector: string

@@ -1,4 +1,4 @@
-import type { DomSnapshot, Options, Report, ScreenLayout } from '../core/types.js'
+import type { DomSnapshot, Options, Report, ScreenLayout } from '../shared/types.js'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -6,12 +6,12 @@ import {
   analyzeComponents,
   ignoreBoxesFromDom,
   resolvePlanSelectors,
-} from '../core/regions.js'
-import { renderDetailMap } from '../core/details.js'
-import { scan } from '../core/scan.js'
-import { buildTriptych, renderCirclesOverlay } from '../core/overlay.js'
-import { renderLayoutOverlay, validateLayout } from '../core/layout.js'
-import { decode, decodeBuffer, saveImage } from './images.js'
+} from '../measurement/regions.js'
+import { renderDetailMap } from '../measurement/details.js'
+import { scan } from '../comparison/scan.js'
+import { buildTriptych, renderCirclesOverlay } from './overlay.js'
+import { renderLayoutOverlay, validateLayout } from '../measurement/layout.js'
+import { decode, decodeBuffer, saveImage } from '../shared/images.js'
 
 export function feedback(r: Report, prev?: Pick<Report, 'mean' | 'peak' | 'aspect'>) {
   const lines = [

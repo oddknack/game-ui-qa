@@ -1,27 +1,27 @@
-import type { DomSnapshot, Plan, Rule } from '../src/core/types.js'
+import type { DomSnapshot, Plan, Rule } from '../src/shared/types.js'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { scan, STRICT } from '../src/core/scan.js'
+import { scan, STRICT } from '../src/comparison/scan.js'
 import {
   analyze,
   analyzeComponents,
   ignoreBoxesFromDom,
   resolvePlanSelectors,
-} from '../src/core/regions.js'
-import { buildTriptych, renderCirclesOverlay } from '../src/core/overlay.js'
-import { backdropFindingsToIssues, detectBakedTextLeaks } from '../src/core/backdrop.js'
+} from '../src/measurement/regions.js'
+import { buildTriptych, renderCirclesOverlay } from '../src/reports/overlay.js'
+import { backdropFindingsToIssues, detectBakedTextLeaks } from '../src/capture/backdrop.js'
 import {
   validateLayoutSchema,
   buildLayoutFromDom,
   renderLayoutOverlay,
   validateLayout,
-} from '../src/core/layout.js'
-import { fixture, samplePlan } from '../src/core/fixture.js'
-import { feedback } from '../src/cli/report.js'
-import { formatSuiteGalleryHtml } from '../src/cli/gallery.js'
-import { formatSuiteMarkdown } from '../src/cli/suite.js'
+} from '../src/measurement/layout.js'
+import { fixture, samplePlan } from '../src/examples/fixture.js'
+import { feedback } from '../src/reports/report.js'
+import { formatSuiteGalleryHtml } from '../src/reports/gallery.js'
+import { formatSuiteMarkdown } from '../src/automation/suite.js'
 
 const runCli = promisify(execFile)
 

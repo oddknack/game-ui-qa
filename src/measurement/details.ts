@@ -1,5 +1,5 @@
-import type { Box, Raster, Rule, DetailMetrics, Finding } from './types.js'
-import { pixelDifference } from './difference.js'
+import type { Box, Raster, Rule, DetailMetrics, Finding } from '../shared/types.js'
+import { pixelDifference } from '../comparison/difference.js'
 
 const rounded = (n: number) => +n.toFixed(3)
 const percent = (part: number, total: number) => (100 * part) / total

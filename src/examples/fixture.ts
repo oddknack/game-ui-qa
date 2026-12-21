@@ -1,4 +1,4 @@
-import type { Plan } from '../core/types.js'
+import type { Plan } from '../shared/types.js'
 // Synthetic calibration data with concentric features and an independent control.
 export function fixture(stretched = true) {
   const width = 720,

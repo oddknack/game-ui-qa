@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Download the offline viewer](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html) · [Agent guide](AGENTS.md) · [CLI and job reference](docs/reference.md)
 
-[v0.6.0](docs/releases/v0.6.0.md) · For live screens, use [reproducible frames](#reproducible-game-frames) with the CLI. [Game UI Compiler v0.2.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.2.0) can drive the suite, mount generated layers through a project adapter and rerun failed checks.
+[v0.7.0](docs/releases/v0.7.0.md) · For live screens, use [reproducible frames](#reproducible-game-frames) with the CLI. [Game UI Compiler v0.3.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.3.0) can drive the suite, mount generated layers through a project adapter and rerun failed checks.
 
 [![CI and release](https://github.com/oddknack/game-ui-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/oddknack/game-ui-qa/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/oddknack/game-ui-qa)](https://github.com/oddknack/game-ui-qa/releases)
@@ -13,6 +13,8 @@ Compare a reference image with a real render, locate the largest differences, an
 A circular button can sit inside a distorted background. Checking only the button's CSS width and height misses that bug. The included calibration scene measures both edges independently.
 
 ![The offline viewer measures a 232 by 324 outer ring and a circular 164 by 164 button.](docs/preview.png)
+
+This checkout uses Bun. For a tagged archive follow the setup instructions shipped with that version.
 
 ## Try it without installing anything
 
@@ -25,21 +27,21 @@ With only one screenshot, circle checks can still find distortion. A second imag
 
 ## Use the CLI
 
-Use Node.js 22.13+ and pnpm 11.5.1. The CLI decodes still PNG, JPEG and WebP files with Sharp. Only web capture and browser tests require Chromium.
+Use Bun 1.5.0+. The CLI decodes still PNG, JPEG and WebP files with Sharp. Only web capture and browser tests require Chromium.
 
 ```sh
 git clone https://github.com/oddknack/game-ui-qa.git
 cd game-ui-qa
-pnpm install --frozen-lockfile
-pnpm build
-pnpm demo
+bun install --frozen-lockfile
+bun run build
+bun run demo
 ```
 
 The demo creates a temporary project under `runs/`. A deterministic fixture adapter corrects a stretched ring and the next capture passes. No AI account is needed. Try a real comparison with a new output directory.
 
 ```sh
-pnpm qa scan reference.png render.png report-001
-pnpm qa check rules.json render.png
+bun run qa scan reference.png render.png report-001
+bun run qa check rules.json render.png
 ```
 
 | Command   | Result                                                                                                                                                       |
@@ -57,9 +59,9 @@ After clicks, capture waits for visual requests including CSS backgrounds, then 
 ## Catch thin seams and clipped controls
 
 ```sh
-pnpm qa capture http://127.0.0.1:5173/ 390 844 screen.png '#dialog' \
+bun run qa capture http://127.0.0.1:5173/ 390 844 screen.png '#dialog' \
   --selectors '#icon,#close' --min-visible 0.95 --audit
-pnpm qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,3
+bun run qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,3
 ```
 
 Replace the example selectors and crop with your own. The capture requires at least 95% of each selected box to survive viewport and ancestor clipping. This geometric check cannot detect an opaque layer covering a button. The scan looks for a new straight edge at least 70 pixels long with at least 3/255 more contrast than the same edge in the reference. Use equal-size images and a stable region such as a sky or panel. A shifted border can also trigger it. Review the coordinates in `feedback.md`.
@@ -73,7 +75,7 @@ For automatic retries, set `requireAudit: true` and optionally provide a `layout
 Copy [the example plan](examples/details.json). Set its size to the exact reference dimensions and draw boxes around an icon, a single text run and a reflective edge. The offline viewer also lets you draw these regions.
 
 ```sh
-pnpm qa scan reference.png actual.png report-detail --rules examples/details.json
+bun run qa scan reference.png actual.png report-detail --rules examples/details.json
 ```
 
 To protect a button from a tutorial overlay, use [reserved space](docs/reference.md#reserved-space) in the layout. For web views, lock the expected computed CSS with `"typography": {"fontWeight": "700"}` on a layout element. See [typography](docs/reference.md#computed-typography).
@@ -106,9 +108,9 @@ For scenes with timing noise, add `--repeat runs/before2/summary.json` alongside
 ## Connect an agent
 
 ```sh
-pnpm exec playwright install chromium
-pnpm qa capture http://127.0.0.1:5173/ 390 844 actual.png '[data-qa-ready]'
-pnpm qa loop examples/job.json
+bun --bun playwright install chromium
+bun run qa capture http://127.0.0.1:5173/ 390 844 actual.png '[data-qa-ready]'
+bun run qa loop examples/job.json
 ```
 
 For this example, put the target at `examples/reference.png`. Start your own preview and make the selector visible only when the requested screen is ready. Adapt the viewport and selector to your app. For other engines use any trusted render command that writes a fresh PNG.
@@ -120,12 +122,12 @@ Read the [agent guide](AGENTS.md) for a complete adapter example, failure handli
 ## Develop
 
 ```sh
-pnpm exec playwright install chromium
-pnpm verify
-pnpm demo
+bun --bun playwright install chromium
+bun run verify
+bun run demo
 ```
 
-Application code, build scripts, packaging and tests use strict TypeScript. Run `pnpm package:release` from a clean Git checkout after building to create the ZIP, HTML and SHA256SUMS locally. Packaging uses Git, zip and unzip.
+Application code, build scripts, packaging and tests use strict TypeScript. Run `bun run package:release` from a clean Git checkout after building to create the ZIP, HTML and SHA256SUMS locally. Packaging uses Git, zip and unzip.
 
 The TypeScript core is shared by the viewer and CLI. A single-file HTML build is written to `dist/game-ui-qa.html`. See [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) and [MIT license](LICENSE).
 
@@ -166,3 +168,7 @@ Add a `frame` object to a suite screen for timers, replay and other live state.
 The UTC page clock starts paused. Optional boot must attach without waiting for a timer. The runner advances stepMs (default 0) before each click, clears hover, settles assets in real time, then advances advanceMs. Both intervals accept 0–30000 ms. CSS and Web Animations are paused at advanceMs. The final selector must be visible at that point. Summary items record frame settings. DOM snapshots include computed paint properties for diagnosis.
 
 Use the same unsigned 32-bit Math.random seed, save, timezone, viewport, browser and fonts on both sides. Network responses, workers, video and GPU timing can still vary. Repeat the capture before trusting a new baseline. A passing frame says nothing about untested timestamps or input latency.
+
+## Source layout
+
+Group capture, pixel comparison, geometry checks, reports and automation by feature. Keep the offline viewer and CLI entry points stable.

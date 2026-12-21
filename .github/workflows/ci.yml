@@ -13,37 +13,40 @@ permissions:
 
 jobs:
   verify:
-    name: Verify (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    # Keep existing required GitHub status names until the ruleset is migrated.
+    name: ${{ matrix.check }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        include:
+          - os: macos-latest
+            check: Verify (Node 22)
+          - os: ubuntu-latest
+            check: Verify (Node 24)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          node-version: ${{ matrix.node }}
-          package-manager-cache: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
-      - run: pnpm verify
-      - run: pnpm demo
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun --bun playwright install --with-deps --only-shell chromium
+      - run: bun run verify
+      - run: bun run demo
       - name: Package and verify release files
-        run: pnpm package:release
+        run: bun run package:release
       - name: Stage optional release notes
-        if: matrix.node == 24 && github.ref_type == 'tag'
+        if: runner.os == 'Linux' && github.ref_type == 'tag'
         run: |
           notes="docs/releases/$GITHUB_REF_NAME.md"
           if [[ -s "$notes" ]]; then
             cp "$notes" artifacts/notes.md
           fi
       - name: Upload verified files
-        if: matrix.node == 24
+        if: runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: game-ui-qa-release

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { detectBands } from '../src/core/bands.js'
+import { detectBands } from '../src/capture/bands.js'
 
 function frame(left: number, right: number, top = 0, bottom = 0) {
   const width = 375,

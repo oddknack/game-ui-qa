@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { scan } from '../src/core/scan.js'
-import { feedback } from '../src/cli/report.js'
-import type { Raster } from '../src/core/types.js'
+import { scan } from '../src/comparison/scan.js'
+import { feedback } from '../src/reports/report.js'
+import type { Raster } from '../src/shared/types.js'
 
 const seams = { minLength: 40, contrast: 5 }
 function step(axis: 'horizontal' | 'vertical', intensity: number, alpha = 255): Raster {
