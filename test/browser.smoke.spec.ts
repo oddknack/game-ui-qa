@@ -534,8 +534,13 @@ test('a frame pins time, seeded randomness, CSS, input and scaled badge measurem
     res.setHeader('Content-Type', 'text/html')
     res.end(`<style>@keyframes slide{to{left:120px}} #pill{display:inline-block;position:relative;left:0;animation:slide 1s linear infinite;padding:6px 24px;border:2px solid;transform:scale(.5);font:24px sans-serif}</style>
  <button style="appearance:none;background:#eee;color:black;border:1px solid;width:84px;height:52px" onclick="document.body.dataset.clicked='yes'">Start</button>
- <div id="pill">Daily seed</div><output></output>
- <script>const n=Math.random();setInterval(()=>document.querySelector('output').textContent=Date.now()+' '+n,16)</script>`)
+ <div id="pill">Daily seed</div><output style="display:block;white-space:pre;font:14px monospace"></output>
+ <script>const n=Math.random(), out=document.querySelector('output')
+ setInterval(()=>{
+   out.dataset.time=String(Date.now())
+   out.dataset.random=String(n)
+   out.textContent=out.dataset.time+' '+n
+ },16)</script>`)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => {
@@ -555,10 +560,17 @@ test('a frame pins time, seeded randomness, CSS, input and scaled badge measurem
         frame: { epochMs: 1750000000000, seed, advanceMs, stepMs: 32, boot: '#pill' },
         clicks: ['button'],
         domOut: file + '.json',
-        selectors: ['#pill'],
+        selectors: [
+          '#pill',
+          'output[data-time="' + (1750000000000 + 32 + advanceMs) + '"]',
+          'output[data-random="' +
+            ((Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296 +
+            '"]',
+        ],
       },
     )
     assert.ok(snap && !snap.audit.issues.some((i) => i.kind === 'text-bleed'))
+    assert.equal(Object.values(snap.elements).filter((e) => e.visible).length, 3)
     return fs.readFile(file)
   }
   const reference = await run(42, 240, 0)
