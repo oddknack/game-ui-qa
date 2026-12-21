@@ -4,7 +4,6 @@ import type { Raster, Rule, RuleKind } from '../src/shared/types.js'
 import { analyze, resolvePlanSelectors } from '../src/measurement/regions.js'
 import { inspect } from '../src/reports/report.js'
 import { saveImage } from '../src/shared/images.js'
-import { handoff } from '../src/browser/handoff.js'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
@@ -124,7 +123,7 @@ test('weak references require review, and malformed checks fail closed', () => {
   assert.throws(() => check('font-weight', blank, { ink: 'gray' as 'light' }), /polarity/)
   assert.throws(() => check('contour', blank, { box: [0, 0, 1, 8] }), /2x2/)
 })
-test('CLI and browser handoff include per-region findings even when frame limits pass', async (t) => {
+test('CLI reports include per-region findings even when frame limits pass', async (t) => {
   const dir = await fs.mkdtemp(path.join(tmpdir(), 'detail-'))
   t.after(() => fs.rm(dir, { recursive: true, force: true }))
   const ref = path.join(dir, 'reference.png'),
@@ -141,7 +140,7 @@ test('CLI and browser handoff include per-region findings even when frame limits
     await fs.readFile(path.join(dir, 'feedback.md'), 'utf8'),
     /No separable rendered lettering/,
   )
-  assert.match(handoff(blank, reference, plan, report.checks!, report), /Highlight energy/)
+  assert.match(JSON.stringify(report.checks), /Highlight energy/)
   assert.throws(
     () =>
       resolvePlanSelectors({ ...plan, checks: [rule('contour', { selector: '#gear' })] }, [64, 64]),

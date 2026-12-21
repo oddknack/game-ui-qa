@@ -1,26 +1,12 @@
 # Game UI QA · 游戏界面视觉验收工具
 
-[English](README.md) · [下载离线工具](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html) · [Agent 操作手册](AGENTS.md) · [命令与配置](docs/reference.md)
+[English](README.md) · [Agent 操作手册](AGENTS.md) · [命令与配置](docs/reference.md)
 
-[v0.7.0](docs/releases/v0.7.0.md) · 动态页面可用 CLI [定帧采样](#动态页面定帧)。[Game UI Compiler v0.3.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.3.0) 可以调用批量验收，通过项目适配器挂载图层并复测失败项。
+[v0.8.0](docs/releases/v0.8.0.md) · 动态页面可用 CLI [定帧采样](#动态页面定帧)。[Game UI Compiler v0.3.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.3.0) 可以调用批量验收，通过项目适配器挂载图层并复测失败项。
 
 输入设计稿和实际运行截图，自动找出差异最大的区域，输出热图、坐标和修复单。适用于游戏 HUD、网页、原生应用截图和其他静态渲染结果。
 
-例如，按钮自身可能是正圆，但控制台底图被拉伸，按钮外圈就会变成椭圆。下面的示例将两层分开检测。外圈约为 232 × 324 像素，内键为 164 × 164 像素。
-
-![离线工具分别检测变形外圈和圆形内键](docs/preview.png)
-
-当前源码使用 Bun。已发布的历史压缩包请按对应版本内的说明运行。
-
-## 无需安装，直接看图
-
-1. 下载 [game-ui-qa.html](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html)，用现代桌面浏览器打开。单文件离线运行，图片在本机处理。
-2. 点击 **Compare two images**，选择设计稿与实装图。核对文件顺序，必要时交换。
-3. 使用 **Pixel difference** 查看热图，或用 **Overlay** 调节叠图透明度。区域越亮，像素差异越大。
-4. **Report** 导出 JSON，**Handoff** 导出可交给开发人员或 AI 的 Markdown 标注。
-5. 如果要持续检查某个圆环，沿同一条完整边缘画外接矩形，命名后保存规则。检查宽高比时，用 **Remap** 单独框选实装图里的对应部件。
-
-只有一张图时也可以检查圆形失真。要判断与目标之间的差异，需要提供目标图。离线页面不执行命令，也不会调用模型。
+AI Agent 通过 CLI 运行验收，读取 `summary.json` 和 `feedback.md`，按失败项修复后复测。
 
 ## 命令行与自动复测
 
@@ -69,7 +55,7 @@ bun run qa scan reference.png screen.png details --roi 40,60,300,100 --seams 70,
 
 ## 检查素材轮廓、字重与材质高光
 
-复制[规则示例](examples/details.json)，按参考图的真实像素尺寸填写 `size`，分别框选图标、单行文字与反光边缘，也可在离线查看器中框选。
+复制[规则示例](examples/details.json)，按参考图的真实像素尺寸填写 `size`，分别框选图标、单行文字与反光边缘。
 
 ```sh
 bun run qa scan reference.png actual.png report-detail --rules examples/details.json
@@ -126,9 +112,9 @@ bun run verify
 bun run demo
 ```
 
-应用、构建脚本、打包器和测试统一使用严格模式的 TypeScript。在干净的 Git 仓库中构建后，运行 `bun run package:release` 可在本地生成 ZIP、HTML 和 SHA256SUMS。打包依赖 Git、zip 和 unzip。
+应用、构建脚本、打包器和测试统一使用严格模式的 TypeScript。在干净的 Git 仓库中构建后，运行 `bun run package:release` 可在本地生成 ZIP 和 SHA256SUMS。打包依赖 Git、zip 和 unzip。
 
-浏览器与命令行共享 TypeScript 核心，构建后的离线页面位于 `dist/game-ui-qa.html`。参阅[贡献指南](CONTRIBUTING.md)、[安全说明](SECURITY.md)与 [MIT 许可证](LICENSE)。
+参阅[贡献指南](CONTRIBUTING.md)、[安全说明](SECURITY.md)与 [MIT 许可证](LICENSE)。
 
 ### 冻结实机页面的对照稿
 
@@ -166,4 +152,4 @@ bun run demo
 
 ## 源码结构
 
-按采集、像素对比、几何校验、报告和自动化流程组织源码，保留离线查看器和命令行入口。
+按采集、像素对比、几何校验、报告和自动化流程组织源码。
