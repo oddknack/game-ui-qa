@@ -533,7 +533,7 @@ test('a frame pins time, seeded randomness, CSS, input and scaled badge measurem
   const server = createServer((_req, res) => {
     res.setHeader('Content-Type', 'text/html')
     res.end(`<style>@keyframes slide{to{left:120px}} #pill{display:inline-block;position:relative;left:0;animation:slide 1s linear infinite;padding:6px 24px;border:2px solid;transform:scale(.5);font:24px sans-serif}</style>
- <button style="width:84px;height:52px" onclick="document.body.dataset.clicked='yes'">Start</button>
+ <button style="appearance:none;background:#eee;color:black;border:1px solid;width:84px;height:52px" onclick="document.body.dataset.clicked='yes'">Start</button>
  <div id="pill">Daily seed</div><output></output>
  <script>const n=Math.random();setInterval(()=>document.querySelector('output').textContent=Date.now()+' '+n,16)</script>`)
   })
@@ -562,7 +562,17 @@ test('a frame pins time, seeded randomness, CSS, input and scaled badge measurem
     return fs.readFile(file)
   }
   const reference = await run(42, 240, 0)
-  assert.deepEqual(await run(42, 240, 1), reference)
+  const repeat = await run(42, 240, 1)
+  if (!repeat.equals(reference)) {
+    const [a, b] = await Promise.all(['0.png', '1.png'].map((f) => decode(path.join(dir, f))))
+    const i = a.data.findIndex((value, j) => value !== b.data[j])
+    assert.fail(
+      'Pinned frame differs at pixel ' +
+        (Math.floor(i / 4) % 390) +
+        ', ' +
+        Math.floor(i / (4 * 390)),
+    )
+  }
   assert.notDeepEqual(await run(43, 240, 2), reference)
   assert.notDeepEqual(await run(42, 480, 3), reference)
   const left = async (index: number) =>
