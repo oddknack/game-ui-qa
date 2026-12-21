@@ -2,7 +2,7 @@
 
 [English](README.md) · [下载离线工具](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html) · [Agent 操作手册](AGENTS.md) · [命令与配置](docs/reference.md)
 
-[v0.6.0](docs/releases/v0.6.0.md) · 动态页面可用 CLI [定帧采样](#动态页面定帧)。[Game UI Compiler v0.2.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.2.0) 可以调用批量验收，通过项目适配器挂载图层并复测失败项。
+[v0.7.0](docs/releases/v0.7.0.md) · 动态页面可用 CLI [定帧采样](#动态页面定帧)。[Game UI Compiler v0.3.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.3.0) 可以调用批量验收，通过项目适配器挂载图层并复测失败项。
 
 输入设计稿和实际运行截图，自动找出差异最大的区域，输出热图、坐标和修复单。适用于游戏 HUD、网页、原生应用截图和其他静态渲染结果。
 
@@ -163,3 +163,7 @@ bun run demo
 页面以暂停的 UTC 时钟启动。可选的 boot 元素需要在没有定时器推进时就能挂载。每次点击前推进 stepMs（默认 0）。移开鼠标并按实际时间等待素材，再推进 advanceMs。两项均允许 0 到 30000 毫秒。CSS 和 Web Animations 停在 advanceMs，最终 ready 元素此时必须可见。摘要保留定帧参数，DOM 快照包含绘制样式。
 
 对照与实测应使用同一份存档、32 位无符号 Math.random 种子、视口、字体和浏览器。网络、工作线程、视频和 GPU 仍可能产生波动。冻结参考前请复测。同帧通过仅覆盖所测时刻，需另测动画流畅度与交互。
+
+## 源码结构
+
+按采集、像素对比、几何校验、报告和自动化流程组织源码，保留离线查看器和命令行入口。

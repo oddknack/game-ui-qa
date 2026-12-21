@@ -1,5 +1,5 @@
 import type { Page } from 'playwright'
-import type { Frame } from '../core/types.js'
+import type { Frame } from '../shared/types.js'
 
 // A frame is opt-in. Native network and decode deadlines stay on the host clock.
 export function validateFrame(frame: Frame) {

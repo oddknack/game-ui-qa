@@ -1,5 +1,5 @@
 import { pixelDifference } from './difference.js'
-import type { Box, Raster, SeamFinding, SeamOptions, SeamReport } from './types.js'
+import type { Box, Raster, SeamFinding, SeamOptions, SeamReport } from '../shared/types.js'
 
 // Compare adjacent pixels in each image at the same coordinates. A step that
 // already exists in the reference is not evidence of a new compositing seam.

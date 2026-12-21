@@ -1,4 +1,4 @@
-import type { Raster, AlignmentHint } from './types.js'
+import type { Raster, AlignmentHint } from '../shared/types.js'
 import { pixelDifference } from './difference.js'
 
 export function findAlignmentHint(

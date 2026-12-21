@@ -1,4 +1,4 @@
-import type { Raster } from '../core/types.js'
+import type { Raster } from './types.js'
 import sharp from 'sharp'
 import { readFile } from 'node:fs/promises'
 

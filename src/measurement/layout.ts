@@ -1,4 +1,4 @@
-import { typographyKeys } from './types.js'
+import { typographyKeys } from '../shared/types.js'
 import type {
   Box,
   DomSnapshot,
@@ -7,7 +7,7 @@ import type {
   Raster,
   ScreenLayout,
   Size,
-} from './types.js'
+} from '../shared/types.js'
 
 const DIGITS_3X5: Record<string, string[]> = {
   '0': ['111', '101', '101', '101', '111'],

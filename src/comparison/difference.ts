@@ -1,4 +1,4 @@
-import type { Pixels } from '../core/types.js'
+import type { Pixels } from '../shared/types.js'
 // Take the larger visible difference on black and white per channel.
 export function pixelDifference(a: Pixels, i: number, b: Pixels, j: number) {
   const aa = a[i + 3],

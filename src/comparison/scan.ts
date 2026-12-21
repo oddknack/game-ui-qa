@@ -1,6 +1,6 @@
 import { findAlignmentHint } from './alignment.js'
 import { partition } from './contributions.js'
-import type { ScreenLayout, Raster, Options, Report, Box } from '../core/types.js'
+import type { ScreenLayout, Raster, Options, Report, Box } from '../shared/types.js'
 import { pixelDifference } from './difference.js'
 import { detectSeams } from './seams.js'
 export const STRICT = { exactSize: true, limits: { mean: 0, peak: 0, aspect: 0 } } as const

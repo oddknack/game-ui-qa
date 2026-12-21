@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Download the offline viewer](https://github.com/oddknack/game-ui-qa/releases/latest/download/game-ui-qa.html) · [Agent guide](AGENTS.md) · [CLI and job reference](docs/reference.md)
 
-[v0.6.0](docs/releases/v0.6.0.md) · For live screens, use [reproducible frames](#reproducible-game-frames) with the CLI. [Game UI Compiler v0.2.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.2.0) can drive the suite, mount generated layers through a project adapter and rerun failed checks.
+[v0.7.0](docs/releases/v0.7.0.md) · For live screens, use [reproducible frames](#reproducible-game-frames) with the CLI. [Game UI Compiler v0.3.0](https://github.com/oddknack/game-ui-compiler/releases/tag/v0.3.0) can drive the suite, mount generated layers through a project adapter and rerun failed checks.
 
 [![CI and release](https://github.com/oddknack/game-ui-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/oddknack/game-ui-qa/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/oddknack/game-ui-qa)](https://github.com/oddknack/game-ui-qa/releases)
@@ -168,3 +168,7 @@ Add a `frame` object to a suite screen for timers, replay and other live state.
 The UTC page clock starts paused. Optional boot must attach without waiting for a timer. The runner advances stepMs (default 0) before each click, clears hover, settles assets in real time, then advances advanceMs. Both intervals accept 0–30000 ms. CSS and Web Animations are paused at advanceMs. The final selector must be visible at that point. Summary items record frame settings. DOM snapshots include computed paint properties for diagnosis.
 
 Use the same unsigned 32-bit Math.random seed, save, timezone, viewport, browser and fonts on both sides. Network responses, workers, video and GPU timing can still vary. Repeat the capture before trusting a new baseline. A passing frame says nothing about untested timestamps or input latency.
+
+## Source layout
+
+Group capture, pixel comparison, geometry checks, reports and automation by feature. Keep the offline viewer and CLI entry points stable.

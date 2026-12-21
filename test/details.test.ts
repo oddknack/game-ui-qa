@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Raster, Rule, RuleKind } from '../src/core/types.js'
-import { analyze, resolvePlanSelectors } from '../src/core/regions.js'
-import { inspect } from '../src/cli/report.js'
-import { saveImage } from '../src/cli/images.js'
+import type { Raster, Rule, RuleKind } from '../src/shared/types.js'
+import { analyze, resolvePlanSelectors } from '../src/measurement/regions.js'
+import { inspect } from '../src/reports/report.js'
+import { saveImage } from '../src/shared/images.js'
 import { handoff } from '../src/browser/handoff.js'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
@@ -163,7 +163,7 @@ test('CLI and browser handoff include per-region findings even when frame limits
 })
 
 test('diagnostics retain reference coordinates without mutating source pixels', async () => {
-  const { renderDetailMap } = await import('../src/core/details.js')
+  const { renderDetailMap } = await import('../src/measurement/details.js')
   const moved = raster((x, y) => mark(x - 25, y))
   const before = reference.data.slice()
   const findings = [check('contour', moved)]

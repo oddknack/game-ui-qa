@@ -1,4 +1,4 @@
-import type { Raster, Report, Finding, Rule, RuleKind, Box, Size, Plan } from '../core/types.js'
+import type { Raster, Report, Finding, Rule, RuleKind, Box, Size, Plan } from '../shared/types.js'
 interface CanvasImage extends Raster {
   canvas: HTMLCanvasElement
 }
@@ -13,9 +13,9 @@ function $<K extends string>(id: K): K extends keyof Fields ? Fields[K] : HTMLEl
 }
 const button = (id: string) => document.getElementById(id) as HTMLButtonElement
 
-import * as UIQA from '../core/regions.js'
-import { scan } from '../core/scan.js'
-import { fixture, samplePlan } from '../core/fixture.js'
+import * as UIQA from '../measurement/regions.js'
+import { scan } from '../comparison/scan.js'
+import { fixture, samplePlan } from '../examples/fixture.js'
 import { handoff } from './handoff.js'
 const view = $('view'),
   ctx = view.getContext('2d')!

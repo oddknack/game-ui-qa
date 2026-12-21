@@ -1,18 +1,14 @@
 import { deadline, pauseAnimations, setFrameClock } from './frame.js'
-import type { Frame } from '../core/types.js'
+import type { Frame } from '../shared/types.js'
 import { chromium, type Browser, type Page, type Request } from 'playwright'
 import fs from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import type { Box, DomAuditIssue, DomRectInfo, DomSnapshot, Size } from '../core/types.js'
-import {
-  backdropFindingsToIssues,
-  detectBakedTextLeaks,
-  type TextSlotSample,
-} from '../core/backdrop.js'
-import { detectBands } from '../core/bands.js'
-import { decodeBuffer } from './images.js'
+import type { Box, DomAuditIssue, DomRectInfo, DomSnapshot, Size } from '../shared/types.js'
+import { backdropFindingsToIssues, detectBakedTextLeaks, type TextSlotSample } from './backdrop.js'
+import { detectBands } from './bands.js'
+import { decodeBuffer } from '../shared/images.js'
 
 export interface CaptureOptions {
   frame?: Frame

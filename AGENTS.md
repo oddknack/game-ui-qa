@@ -132,7 +132,7 @@ For moving scenes, use per-screen frame settings as documented in README. Supply
 
 ### Dynamic handoff · 动态验收交接
 
-Use QA v0.6.0 with Compiler v0.2.0. Run `bun run qa suite manifest.json runs/check-01` in a fresh directory. Verify the summary contains every expected ID, viewport and requested frame. Require coverage equal to frame, successful audits, no runtime errors and unchanged reference hashes for full-screen claims. Report changedPct and mean separately. Exit 1 requires review. Exit 2 requires fixing execution before evaluating the design.
+Use QA v0.7.0 with Compiler v0.3.0. Run `bun run qa suite manifest.json runs/check-01` in a fresh directory. Verify the summary contains every expected ID, viewport and requested frame. Require coverage equal to frame, successful audits, no runtime errors and unchanged reference hashes for full-screen claims. Report changedPct and mean separately. Exit 1 requires review. Exit 2 requires fixing execution before evaluating the design.
 
 先运行 [README 示例](README.zh-CN.md)。动态验收使用独立的测试存档、冻结参考和相同的时钟参数。每次输出到新目录。逐行核对 summary.json 中的编号、视口、定帧回执、审计结果和参考哈希。仅 coverage 为 frame 的完整画面可计入整屏验收。分别报告变化像素占比、平均色差和失败项。返回码 1 时复核差异，返回码 2 时先排查执行错误。修复后复测同一份清单，不得用实测图覆盖设计稿。
 

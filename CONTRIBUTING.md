@@ -10,9 +10,9 @@ bun run verify
 bun run demo
 ```
 
-- src/core contains deterministic pixel operations and shared types. No DOM or Node imports.
+- src/comparison and src/measurement contain pure pixel and geometry checks. Keep them free of DOM and Node imports. Shared raster types live in src/shared/types.ts.
 - src/browser implements the offline viewer. Edit the template and source, then rebuild.
-- src/cli handles decoding, capture, reports and trusted job execution.
+- src/cli dispatches commands to src/capture, src/reports and src/automation. Keep image decoding in src/shared/images.ts and synthetic fixtures in src/examples.
 - test covers numeric behavior, exit codes, stop conditions, screenshots and offline rendering.
 - scripts contains the builder, checks, deterministic demo and release packager.
 

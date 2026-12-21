@@ -1,5 +1,5 @@
 import path from 'node:path'
-import type { SuiteSummary } from '../core/types.js'
+import type { SuiteSummary } from '../shared/types.js'
 
 function escapeHtml(raw: string): string {
   return raw

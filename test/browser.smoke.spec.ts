@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
-import { fixture } from '../src/core/fixture.js'
-import { capture, captureBatch, resolveChromiumPath } from '../src/cli/capture.js'
-import { decode, saveImage } from '../src/cli/images.js'
-import { runSuite } from '../src/cli/suite.js'
+import { fixture } from '../src/examples/fixture.js'
+import { capture, captureBatch, resolveChromiumPath } from '../src/capture/capture.js'
+import { decode, saveImage } from '../src/shared/images.js'
+import { runSuite } from '../src/automation/suite.js'
 
 test('offline viewer opens, detects a stretched ring and compares two local files', async (t) => {
   const dir = await fs.mkdtemp(path.join(tmpdir(), 'offline-'))

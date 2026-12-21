@@ -1,4 +1,4 @@
-import type { SuiteItemResult, SuiteSummary } from '../core/types.js'
+import type { SuiteItemResult, SuiteSummary } from '../shared/types.js'
 
 const pct = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100
 function index(summary: SuiteSummary) {

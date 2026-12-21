@@ -4,9 +4,9 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { loop, type Job } from '../src/cli/loop.js'
-import { saveImage } from '../src/cli/images.js'
-import { fixture, samplePlan } from '../src/core/fixture.js'
+import { loop, type Job } from '../src/automation/loop.js'
+import { saveImage } from '../src/shared/images.js'
+import { fixture, samplePlan } from '../src/examples/fixture.js'
 
 async function setup(t: TestContext) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'game-ui-qa-'))

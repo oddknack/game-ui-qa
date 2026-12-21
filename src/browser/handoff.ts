@@ -1,4 +1,4 @@
-import type { Raster, Plan, Finding, Report, Box, Fit } from '../core/types.js'
+import type { Raster, Plan, Finding, Report, Box, Fit } from '../shared/types.js'
 export function handoff(
   actual: Raster,
   ref: Raster | null,

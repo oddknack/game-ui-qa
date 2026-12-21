@@ -1,6 +1,6 @@
 {
   "name": "game-ui-qa",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Offline screenshot comparison, shape checks and bounded visual repair loops.",
   "license": "MIT",

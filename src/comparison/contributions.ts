@@ -1,5 +1,5 @@
 import { findAlignmentHint } from './alignment.js'
-import type { Contribution, ScreenLayout, Size, Raster } from './types.js'
+import type { Contribution, ScreenLayout, Size, Raster } from '../shared/types.js'
 
 // Partition the reference plane once. Small controls claim their pixels before
 // their containers. The owners are spatial labels, not inferred pixel layers.
